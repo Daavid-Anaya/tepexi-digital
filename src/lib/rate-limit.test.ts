@@ -23,7 +23,10 @@ const evalMock = vi.fn(async (_script: string, keys: string[], args: (string | n
   entry.count += 1
   return [entry.count, entry.expiresAt - now]
 })
-const RedisMock = vi.fn(() => ({ eval: evalMock }))
+// Vitest 4 exige `function` (no arrow) para que el mock pueda invocarse con `new`.
+const RedisMock = vi.fn(function () {
+  return { eval: evalMock }
+})
 const logErrorMock = vi.fn()
 
 vi.mock('@upstash/redis', () => ({ Redis: RedisMock }))
