@@ -5,8 +5,9 @@ const headersMock = vi.fn()
 const rateLimitMock = vi.fn()
 
 // Replica el SDK real: el constructor lanza un error cuando no hay API key disponible.
+// Vitest 4 exige `function` (no arrow) para que el mock pueda invocarse con `new`.
 vi.mock('resend', () => ({
-  Resend: vi.fn((key?: string) => {
+  Resend: vi.fn(function (key?: string) {
     if (!key) throw new Error('Missing API key. Pass it to the constructor `new Resend("re_123")`')
     return {
       emails: {
