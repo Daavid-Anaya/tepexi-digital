@@ -95,4 +95,13 @@ describe('event data consumer integration', () => {
       expect(query).toContain('closed != true')
     }
   })
+
+  it('asks for the event Open Graph image cropped to 1200x630 JPEG, only in the detail query', () => {
+    expect(eventoBySlugQuery).toContain(
+      '"ogImageUrl": seo.ogImage.asset->url + "?w=1200&h=630&fit=crop&crop=center&fm=jpg&q=80"',
+    )
+    for (const query of [featuredEventosQuery, upcomingEventosPreviewQuery, upcomingEventosQuery]) {
+      expect(query).not.toContain('ogImageUrl')
+    }
+  })
 })

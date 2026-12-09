@@ -6,11 +6,13 @@ type AccentColor = 'primary' | 'secondary'
 const COLOR_MAP = {
   primary: {
     rgb: '139,69,19',
+    markerClass: 'marker:text-primary',
     highlightClass: 'text-primary-dark not-italic font-medium',
     linkClass: 'text-primary underline underline-offset-4 hover:text-primary-dark transition-colors',
   },
   secondary: {
     rgb: '46,125,50',
+    markerClass: 'marker:text-secondary',
     highlightClass: 'text-secondary not-italic font-medium',
     linkClass: 'text-secondary underline underline-offset-4 hover:text-secondary/80 transition-colors',
   },
@@ -85,6 +87,22 @@ export function makeDescriptionComponents(accent: AccentColor): PortableTextComp
           {children}
         </blockquote>
       ),
+    },
+    list: {
+      bullet: ({ children }) => (
+        <ul style={{ marginBottom: '1rem', lineHeight: '1.75' }} className={`list-disc pl-6 space-y-1 text-stone ${c.markerClass}`}>
+          {children}
+        </ul>
+      ),
+      number: ({ children }) => (
+        <ol style={{ marginBottom: '1rem', lineHeight: '1.75' }} className={`list-decimal pl-6 space-y-1 text-stone ${c.markerClass}`}>
+          {children}
+        </ol>
+      ),
+    },
+    listItem: {
+      bullet: ({ children }) => <li className="pl-1 text-stone">{children}</li>,
+      number: ({ children }) => <li className="pl-1 text-stone">{children}</li>,
     },
     marks: {
       highlight: ({ children }) => (
