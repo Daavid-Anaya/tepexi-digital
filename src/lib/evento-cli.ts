@@ -8,9 +8,9 @@
  * SANITY_API_WRITE_TOKEN (rol Editor), que solo se usa para escribir.
  *
  * Códigos de salida: 0 = listo; 1 = el evento no pasa la validación, está duplicado o el lugar es ambiguo;
- * 2 = uso incorrecto, configuración faltante o error de Sanity.
+ * 2 = uso incorrecto, configuración faltante o error de Sanity (también cuando falla la creación y el borrador no existe).
  */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import {
   buildEventoDocument,
@@ -39,7 +39,7 @@ export interface WriteClientConfig {
 }
 
 export interface ReadClient {
-  fetch<T = unknown>(query: string): Promise<T>
+  fetch<T = unknown>(query: string, params?: Record<string, unknown>): Promise<T>
 }
 
 export interface WriteClient {
@@ -62,6 +62,8 @@ export interface CliDeps {
   fileExists(file: string): boolean
   readFile(file: string): string
   openImage(file: string): NodeJS.ReadableStream
+  /** Contenido del archivo, para calcular su SHA-1 antes de subirlo. */
+  readBytes(file: string): Uint8Array
   makeKey?: () => string
   makeId?: () => string
 }
@@ -73,6 +75,10 @@ const TOKEN_VARIABLES = ['SANITY_API_READ_TOKEN', 'SANITY_API_WRITE_TOKEN']
 // Sin borradores ni versiones: un lugar a medio editar no es un destino válido para enlazar.
 const LUGARES_QUERY =
   '*[_type == "lugar" && !(_id in path("drafts.**")) && !(_id in path("versions.**")) && defined(title)] | order(title asc) { _id, title }'
+// Sanity deduplica las subidas por contenido: subir un archivo ya conocido devuelve el asset que ya existía.
+const ASSET_BY_HASH_QUERY = '*[_type == "sanity.imageAsset" && sha1hash == $sha1][0]._id'
+const DRAFT_EXISTS_QUERY = '*[_id == $id][0]._id'
+const ASSET_REFERENCES_QUERY = 'count(*[references($assetId)])'
 const EVENTOS_QUERY = '*[_type == "evento"] { _id, title, "slug": slug.current, date }'
 
 class CliError extends Error {
@@ -198,6 +204,13 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
     token: deps.env.SANITY_API_WRITE_TOKEN as string,
   })
 
+  // Antes de subir: si Sanity ya tiene esta imagen (mismo SHA-1), nunca es nuestra para borrarla.
+  const sha1 = imagePath ? createHash('sha1').update(deps.readBytes(imagePath)).digest('hex') : undefined
+  const preexistingAssetId = sha1 ? await reader.fetch<string | null>(ASSET_BY_HASH_QUERY, { sha1 }) : null
+
+  const siteUrl = deps.env.NEXT_PUBLIC_SITE_URL ?? 'https://tepexidigital.com.mx'
+  const studioLink = `Revisalo y publicalo en: ${siteUrl}/studio/intent/edit/id=${baseId};type=evento`
+
   let imageAssetId: string | undefined
   let doc: EventoDocument
   try {
@@ -208,21 +221,59 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
     doc = buildEventoDocument(evento, { id, makeKey, imageAssetId, lugarId, locationText })
     await writer.create(doc)
   } catch (error) {
-    // Si la imagen ya se subió, no debe quedar huérfana (mejor esfuerzo) y se dice qué pasó con ella.
+    // Una imagen recién subida no debe quedar huérfana, pero solo se borra si es seguro (mejor esfuerzo).
     if (imageAssetId) {
-      try {
-        await writer.delete(imageAssetId)
-        deps.stderr(`La imagen subida (${imageAssetId}) se borró.`)
-      } catch {
-        deps.stderr(`La imagen subida (${imageAssetId}) quedó en Sanity; borrala desde el Studio.`)
+      const outcome = await cleanupImage(imageAssetId, !!preexistingAssetId, id, reader, writer, deps)
+      if (outcome === 'draft-created') {
+        deps.stderr('La creación devolvió un error, pero el borrador sí se creó.')
+        deps.stdout(studioLink)
+        return
       }
     }
     throw error
   }
 
-  const siteUrl = deps.env.NEXT_PUBLIC_SITE_URL ?? 'https://tepexidigital.com.mx'
   deps.stdout(`Borrador creado: ${doc.title} (${doc._id})`)
-  deps.stdout(`Revisalo y publicalo en: ${siteUrl}/studio/intent/edit/id=${baseId};type=evento`)
+  deps.stdout(studioLink)
+}
+
+/**
+ * Tras un fallo al crear con la imagen ya subida, decide qué hacer con ella. Orden: imagen previa → borrador creado →
+ * referenciada por otro documento → borrar. Ante cualquier duda (una comprobación falla) no borra nada.
+ */
+async function cleanupImage(
+  assetId: string,
+  existedBefore: boolean,
+  draftId: string,
+  reader: ReadClient,
+  writer: WriteClient,
+  deps: CliDeps,
+): Promise<'draft-created' | 'handled'> {
+  if (existedBefore) {
+    deps.stderr(`La imagen (${assetId}) ya existía en Sanity; no se borró.`)
+    return 'handled'
+  }
+
+  let referenced: boolean
+  try {
+    if (await reader.fetch<string | null>(DRAFT_EXISTS_QUERY, { id: draftId })) return 'draft-created'
+    referenced = (await reader.fetch<number>(ASSET_REFERENCES_QUERY, { assetId })) > 0
+  } catch {
+    deps.stderr(`No se pudo comprobar si la imagen subida (${assetId}) está en uso; no se borró.`)
+    return 'handled'
+  }
+  if (referenced) {
+    deps.stderr(`La imagen (${assetId}) la usa otro documento; no se borró.`)
+    return 'handled'
+  }
+
+  try {
+    await writer.delete(assetId)
+    deps.stderr(`La imagen subida (${assetId}) se borró.`)
+  } catch {
+    deps.stderr(`No se pudo borrar la imagen subida (${assetId}); quedó sin usar en Sanity.`)
+  }
+  return 'handled'
 }
 
 /** Ejecuta la CLI y devuelve el código de salida; no llama a `process.exit` ni imprime fuera de `deps`. */

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Readable } from 'node:stream'
@@ -36,6 +37,14 @@ interface Options {
   lugares?: { _id: string; title: string }[]
   existing?: { _id: string; title: string | null; slug: string | null; date: string | null }[]
   fetchError?: Error
+  /** Id de una imagen que ya estaba en Sanity con el mismo contenido (la búsqueda por SHA-1). */
+  existingAssetId?: string
+  /** Si el borrador `drafts.uuid-1` existe cuando se comprueba después de un fallo al crear. */
+  draftExists?: boolean
+  /** Cuántos documentos referencian la imagen. */
+  referencedBy?: number
+  /** Fallo solo al comprobar la limpieza (borrador o referencias), no en las lecturas previas. */
+  cleanupCheckError?: Error
   uploadError?: Error
   createError?: Error
   deleteError?: Error
@@ -44,6 +53,7 @@ interface Options {
 function setup(options: Options = {}) {
   const calls: string[] = []
   const queries: string[] = []
+  const fetches: { query: string; params: Record<string, unknown> | undefined }[] = []
   const factories = { read: [] as unknown[], write: [] as unknown[] }
   const uploads: { type: string; filename: string | undefined }[] = []
   const created: Record<string, unknown>[] = []
@@ -61,15 +71,29 @@ function setup(options: Options = {}) {
     fileExists: (file) => files.has(file),
     readFile: (file) => files.get(file) ?? '',
     openImage: () => Readable.from([]),
+    readBytes: (file) => {
+      calls.push('readBytes')
+      return Buffer.from(files.get(file) ?? '')
+    },
     makeKey: () => `k${++keys}`,
     makeId: () => 'uuid-1',
     readClient: (config) => {
       factories.read.push(config)
       return {
-        fetch: async (query: string) => {
+        fetch: async (query: string, params?: Record<string, unknown>) => {
           calls.push('fetch')
           queries.push(query)
+          fetches.push({ query, params })
           if (options.fetchError) throw options.fetchError
+          if (query.includes('sanity.imageAsset')) return (options.existingAssetId ?? null) as never
+          if (query.includes('_id == $id')) {
+            if (options.cleanupCheckError) throw options.cleanupCheckError
+            return (options.draftExists ? params?.id : null) as never
+          }
+          if (query.includes('references($assetId)')) {
+            if (options.cleanupCheckError) throw options.cleanupCheckError
+            return (options.referencedBy ?? 0) as never
+          }
           return (query.includes('"lugar"') ? lugares : options.existing ?? []) as never
         },
       }
@@ -100,7 +124,7 @@ function setup(options: Options = {}) {
       }
     },
   }
-  return { deps, calls, queries, factories, uploads, created, deleted, out, err }
+  return { deps, calls, queries, fetches, factories, uploads, created, deleted, out, err }
 }
 
 describe('uso incorrecto', () => {
@@ -290,7 +314,7 @@ describe('creación real (S5, S17)', () => {
   it('sube la imagen y después crea el borrador drafts.<uuid>', async () => {
     const t = setup({ env: { ...ENV, NEXT_PUBLIC_SITE_URL: 'https://ejemplo.mx' } })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'upload', 'create'])
+    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create'])
     expect(t.factories.write).toEqual([{ projectId: 'proj', dataset: 'prod', token: 'write-token-456' }])
     expect(t.uploads).toEqual([{ type: 'image', filename: 'flyer.jpg' }])
     expect(t.created).toHaveLength(1)
@@ -327,27 +351,84 @@ describe('creación real (S5, S17)', () => {
   })
 })
 
-describe('fallos al escribir (S22)', () => {
-  it('si crear falla tras subir la imagen, la borra y lo dice', async () => {
-    const t = setup({ createError: new Error('boom') })
+const SHA1_OF_FLYER = createHash('sha1').update('bytes').digest('hex')
+const ASSET_ID = 'image-abc-1x1-jpg'
+const ASSET_LOOKUP = {
+  query: '*[_type == "sanity.imageAsset" && sha1hash == $sha1][0]._id',
+  params: { sha1: SHA1_OF_FLYER },
+}
+const STUDIO_LINK = 'Revisalo y publicalo en: https://tepexidigital.com.mx/studio/intent/edit/id=uuid-1;type=evento'
+
+describe('fallos al escribir (S24)', () => {
+  it('busca antes de subir una imagen con el mismo SHA-1, con el cliente de lectura', async () => {
+    const t = setup()
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
+    expect(t.fetches.filter((f) => f.query.includes('sanity.imageAsset'))).toEqual([ASSET_LOOKUP])
+    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create'])
+  })
+
+  it('(a) si la imagen ya existía antes, nunca la borra: ni siquiera comprueba referencias', async () => {
+    const t = setup({ createError: new Error('boom'), existingAssetId: ASSET_ID })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'upload', 'create', 'delete'])
-    expect(t.deleted).toEqual(['image-abc-1x1-jpg'])
-    expect(t.err).toEqual(['La imagen subida (image-abc-1x1-jpg) se borró.', 'Error de Sanity: boom'])
+    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create'])
+    expect(t.deleted).toEqual([])
+    expect(t.err).toEqual([`La imagen (${ASSET_ID}) ya existía en Sanity; no se borró.`, 'Error de Sanity: boom'])
     expect(t.out).toEqual([])
   })
 
-  it('si no se pudo borrar la imagen, dice que quedó en Sanity', async () => {
+  it('(b) si el borrador sí se creó, no borra nada, avisa con el enlace y sale con 0', async () => {
+    const t = setup({ createError: new Error('timeout'), draftExists: true })
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
+    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create', 'fetch'])
+    expect(t.fetches.at(-1)).toEqual({ query: '*[_id == $id][0]._id', params: { id: 'drafts.uuid-1' } })
+    expect(t.deleted).toEqual([])
+    expect(t.err).toEqual(['La creación devolvió un error, pero el borrador sí se creó.'])
+    expect(t.out).toEqual([STUDIO_LINK])
+  })
+
+  it('(c) si otro documento usa la imagen, no la borra y sale con 2', async () => {
+    const t = setup({ createError: new Error('boom'), referencedBy: 1 })
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
+    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create', 'fetch', 'fetch'])
+    expect(t.fetches.at(-1)).toEqual({ query: 'count(*[references($assetId)])', params: { assetId: ASSET_ID } })
+    expect(t.deleted).toEqual([])
+    expect(t.err).toEqual([`La imagen (${ASSET_ID}) la usa otro documento; no se borró.`, 'Error de Sanity: boom'])
+    expect(t.out).toEqual([])
+  })
+
+  it('(d) si la imagen es nueva y nadie la usa, la borra y lo dice', async () => {
+    const t = setup({ createError: new Error('boom') })
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
+    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create', 'fetch', 'fetch', 'delete'])
+    expect(t.deleted).toEqual([ASSET_ID])
+    expect(t.err).toEqual([`La imagen subida (${ASSET_ID}) se borró.`, 'Error de Sanity: boom'])
+    expect(t.out).toEqual([])
+  })
+
+  it('(d) si el borrado falla, dice que la imagen quedó sin usar en Sanity', async () => {
     const t = setup({ createError: new Error('boom'), deleteError: new Error('sin permiso') })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
-    expect(t.deleted).toEqual(['image-abc-1x1-jpg'])
+    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create', 'fetch', 'fetch', 'delete'])
+    expect(t.deleted).toEqual([ASSET_ID])
     expect(t.err).toEqual([
-      'La imagen subida (image-abc-1x1-jpg) quedó en Sanity; borrala desde el Studio.',
+      `No se pudo borrar la imagen subida (${ASSET_ID}); quedó sin usar en Sanity.`,
+      'Error de Sanity: boom',
+    ])
+    expect(t.out).toEqual([])
+  })
+
+  it('si no se puede comprobar el borrador o las referencias, no borra nada', async () => {
+    const t = setup({ createError: new Error('boom'), cleanupCheckError: new Error('red caída') })
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
+    expect(t.deleted).toEqual([])
+    expect(t.calls).not.toContain('delete')
+    expect(t.err).toEqual([
+      `No se pudo comprobar si la imagen subida (${ASSET_ID}) está en uso; no se borró.`,
       'Error de Sanity: boom',
     ])
   })
 
-  it('si crear falla y no había imagen, no intenta borrar nada', async () => {
+  it('si crear falla y no había imagen, no busca ni borra nada', async () => {
     const sinImagen = { ...validEvento, image: undefined }
     const t = setup({ files: { [JSON_FILE]: JSON.stringify(sinImagen) }, createError: new Error('boom') })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
@@ -358,8 +439,14 @@ describe('fallos al escribir (S22)', () => {
   it('si falla la subida, no crea ni borra nada', async () => {
     const t = setup({ uploadError: new Error('subida rota') })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'upload'])
+    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload'])
     expect(t.err).toEqual(['Error de Sanity: subida rota'])
+  })
+
+  it('--dry-run no calcula el SHA-1 ni busca la imagen', async () => {
+    const t = setup()
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], t.deps)).toBe(0)
+    expect(t.calls).toEqual(['fetch', 'fetch'])
   })
 })
 
@@ -381,5 +468,5 @@ describe('script real (S20)', () => {
     expect(result.stderr).toBe(`${USAGE}\n`)
     expect(result.stdout).toBe('')
     expect(result.status).toBe(2)
-  })
+  }, 30_000)
 })

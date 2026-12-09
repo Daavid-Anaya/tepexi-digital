@@ -57,6 +57,7 @@ const code = await runEventoCli(process.argv.slice(2), {
   fileExists: (file) => existsSync(file),
   readFile: (file) => readFileSync(file, 'utf-8'),
   openImage: (file) => createReadStream(file),
+  readBytes: (file) => readFileSync(file),
 })
 
 // Con salida a un pipe, process.exit podría cortar lo que todavía no se escribió: se espera a que se vacíe.

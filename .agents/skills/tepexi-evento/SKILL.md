@@ -25,7 +25,7 @@ El usuario trae el material de un evento (un flyer, el texto de un post de Faceb
    - Preguntá **solo** lo que falte o lo que esté en conflicto, todo junto.
    - Esperá un "sí" explícito antes de seguir.
 5. **Prueba en seco:** `pnpm evento:create <ruta.json> --dry-run`. Si falla, corregí el JSON y repetí. Contale al usuario los avisos (`Aviso: ...`).
-6. **Creá el borrador:** `pnpm evento:create <ruta.json>`. Pasale al usuario el enlace del Studio que imprime el script y recordale que el evento no se ve en el sitio hasta que lo publique. Si falla después de subir la imagen, el script intenta borrarla y dice si se borró o si quedó en Sanity (con su id); en ese caso pasale el aviso al usuario para que la borre desde el Studio.
+6. **Creá el borrador:** `pnpm evento:create <ruta.json>`. Pasale al usuario el enlace del Studio que imprime el script y recordale que el evento no se ve en el sitio hasta que lo publique. Si falla después de subir la imagen, el script solo la borra cuando es nueva y nadie la usa, y dice qué pasó: `se borró`, `ya existía en Sanity; no se borró`, `la usa otro documento; no se borró` o `quedó sin usar en Sanity` (con su id; pasale ese aviso al usuario por si quiere borrarla desde el Studio). Si dice `La creación devolvió un error, pero el borrador sí se creó.` (sale con 0), el borrador existe: pasale el enlace y no vuelvas a crearlo.
 
 ## Cómo interpretar el material
 
@@ -93,6 +93,6 @@ Actividad semanal:
 
 | Código | Significado | Qué hacer |
 |---|---|---|
-| 0 | Válido (en seco) o borrador creado | Seguir al paso siguiente o pasar el enlace |
+| 0 | Válido (en seco), borrador creado, o la creación dio error pero el borrador sí existe | Seguir al paso siguiente o pasar el enlace |
 | 1 | El evento no pasa la validación, está duplicado o el lugar es ambiguo | Leer el mensaje, corregir el JSON o preguntar al usuario |
 | 2 | Uso incorrecto, falta configuración o falló Sanity | Si el mensaje es `Faltan variables en .env.local: ...`, nombrale las variables que lista. Para leer (`--list-lugares`, `--dry-run`) hace falta `SANITY_API_READ_TOKEN`; `SANITY_API_WRITE_TOKEN` solo se exige al crear (ver README para crearlo). Si no, mostrar el error |

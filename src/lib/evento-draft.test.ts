@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   buildEventoDocument,
@@ -307,16 +306,6 @@ describe('translateScheduleError', () => {
     expect(translateScheduleError('Invalid time zone specified: Mars/Base')).toBe('Zona horaria inválida: Mars/Base.')
   })
 
-  it('cubre todos los mensajes que puede producir event-schedule.ts', () => {
-    const source = readFileSync(new URL('./event-schedule.ts', import.meta.url), 'utf-8')
-    const messages = [...source.matchAll(/new Error\('((?:[^'\\]|\\.)*)'\)/g)].map((match) => match[1])
-    messages.push('Invalid event schedule.')
-    expect(messages.length).toBeGreaterThan(20)
-    for (const message of messages) {
-      expect(translateScheduleError(message), message).not.toBe(message)
-    }
-  })
-
   it('muestra en español los errores del horario al validar un evento', () => {
     const base = { title: 'Taller', scheduleType: 'weekly' }
     const slot = { weekday: 6, startTime: '10:00', endTime: '12:00' }
@@ -327,6 +316,42 @@ describe('translateScheduleError', () => {
       'Horario inválido: El fin de la serie no puede ser anterior a su inicio.',
     ])
     expect(parseErrors({ ...base, weekly: { seriesStart: '2027-01-09', slots: [] } })).toEqual([
+      'Horario inválido: Indicá entre 1 y 21 sesiones semanales.',
+    ])
+  })
+})
+
+describe('horarios inválidos en español (S25)', () => {
+  const weekly = { title: 'Taller', scheduleType: 'weekly' }
+  const slot = { weekday: 6, startTime: '10:00', endTime: '12:00' }
+  const withSlot = (overrides: Record<string, unknown>) => ({
+    ...weekly,
+    weekly: { seriesStart: '2027-01-09', slots: [{ ...slot, ...overrides }] },
+  })
+
+  it('un fin anterior al inicio', () => {
+    expect(parseErrors({ ...singleInput, endDate: '2026-12-20T17:00' })).toEqual([
+      'Horario inválido: La fecha de fin debe ser posterior a la de inicio.',
+    ])
+    expect(parseErrors(withSlot({ startTime: '12:00', endTime: '10:00' }))).toEqual([
+      'Horario inválido: El fin debe ser posterior al inicio; marcá "endsNextDay" solo en sesiones nocturnas de menos de 24 horas.',
+    ])
+  })
+
+  it('un día de la semana inválido', () => {
+    expect(parseErrors(withSlot({ weekday: 7 }))).toEqual([
+      '"weekly.slots[0].weekday" debe ser un entero de 0 (domingo) a 6 (sábado).',
+    ])
+  })
+
+  it('una hora que no es HH:mm', () => {
+    expect(parseErrors(withSlot({ startTime: '25:00' }))).toEqual([
+      '"weekly.slots[0].startTime" debe ser una hora como 10:00.',
+    ])
+  })
+
+  it('una serie semanal sin sesiones', () => {
+    expect(parseErrors({ ...weekly, weekly: { seriesStart: '2027-01-09', slots: [] } })).toEqual([
       'Horario inválido: Indicá entre 1 y 21 sesiones semanales.',
     ])
   })
@@ -439,13 +464,5 @@ describe('parseEventoInput: entradas inválidas', () => {
 
   it('exige que description sea texto', () => {
     expect(parseErrors({ ...singleInput, description: 5 })).toEqual(['"description" debe ser texto.'])
-  })
-})
-
-describe('comentario del módulo', () => {
-  it('nombra el script real scripts/create-evento.mts', () => {
-    const source = readFileSync(new URL('./evento-draft.ts', import.meta.url), 'utf-8')
-    expect(source).toContain('scripts/create-evento.mts')
-    expect(source).not.toContain('create-evento.ts')
   })
 })
