@@ -16,7 +16,7 @@
  */
 
 import { createClient } from '@sanity/client'
-import { createReadStream, existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,6 +45,8 @@ if (existsSync(envPath)) process.loadEnvFile(envPath)
 
 const cliModule = new URL('../src/lib/evento-cli.ts', import.meta.url).href
 const { runEventoCli }: typeof import('../src/lib/evento-cli') = await import(cliModule)
+const imageModule = new URL('../src/lib/evento-image.ts', import.meta.url).href
+const { convertToWebp }: typeof import('../src/lib/evento-image') = await import(imageModule)
 
 const API_VERSION = '2025-03-01'
 
@@ -56,8 +58,8 @@ const code = await runEventoCli(process.argv.slice(2), {
   writeClient: (config) => createClient({ ...config, apiVersion: API_VERSION, useCdn: false }),
   fileExists: (file) => existsSync(file),
   readFile: (file) => readFileSync(file, 'utf-8'),
-  openImage: (file) => createReadStream(file),
   readBytes: (file) => readFileSync(file),
+  convertImage: convertToWebp,
 })
 
 // Con salida a un pipe, process.exit podría cortar lo que todavía no se escribió: se espera a que se vacíe.

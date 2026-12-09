@@ -133,6 +133,8 @@ src/
 
 `scripts/create-evento.mts` crea un evento **como borrador** a partir de un JSON; se publica desde el Studio. Valida el horario con la misma regla que el Studio, rechaza duplicados (mismo slug, o mismo título el mismo día), enlaza el lugar si existe en el directorio y sube la imagen.
 
+La imagen se convierte **automáticamente** a WebP (calidad 80 %) antes de subirla: respeta la orientación EXIF, conserva dimensiones y transparencia y se sube con extensión `.webp`. Nadie necesita convertirla a mano; una imagen que ya es `.webp` se sube tal cual. La conversión es en memoria (no escribe ningún archivo) y `--dry-run` la hace y muestra `Imagen: <antes> → <después> (WebP 80 %)`. Si falla, sale con `1` y `No se pudo convertir la imagen a WebP: <motivo>`, sin escribir en Sanity. Usa `sharp` (devDependency).
+
 ```bash
 pnpm evento:create --list-lugares          # nombres exactos de los lugares
 pnpm evento:create evento.json --dry-run   # valida sin escribir
