@@ -69,9 +69,9 @@ Copiá `.env.example` a `.env.local` para desarrollo. Variables usadas por runti
 |----------|-----------|-----|
 | `NEXT_PUBLIC_SANITY_PROJECT_ID` | Sí | Proyecto de Sanity para contenido público |
 | `NEXT_PUBLIC_SANITY_DATASET` | Sí | Dataset de Sanity |
-| `SANITY_API_READ_TOKEN` | Según flujo | Lectura server-side / draft data |
+| `SANITY_API_READ_TOKEN` | Según flujo | Lectura server-side / draft data. `pnpm evento:create` lee con este token (lugares, duplicados, `--dry-run`, `--list-lugares`) |
 | `SANITY_API_BROWSER_TOKEN` | Según flujo | Draft mode browser-safe token |
-| `SANITY_API_WRITE_TOKEN` | Solo local | Crear eventos como borrador con `pnpm evento:create`. Token con rol Editor, solo en `.env.local`; nunca en Vercel |
+| `SANITY_API_WRITE_TOKEN` | Solo local | Solo para escribir con `pnpm evento:create` (subir la imagen, crear el borrador y borrar la imagen si la creación falla); no se pide en `--dry-run` ni en `--list-lugares`. Token con rol Editor, solo en `.env.local`; nunca en Vercel |
 | `SANITY_DRAFT_SECRET` | Sí | Habilitar `/api/draft-mode/enable` |
 | `SANITY_REVALIDATE_SECRET` | Sí | Validar webhook de Sanity hacia `/api/revalidate` |
 | `RESEND_API_KEY` | Sí | Envío del formulario de contacto |
@@ -138,6 +138,10 @@ pnpm evento:create --list-lugares          # nombres exactos de los lugares
 pnpm evento:create evento.json --dry-run   # valida sin escribir
 pnpm evento:create evento.json             # crea el borrador e imprime el enlace al Studio
 ```
+
+Códigos de salida: `0` = listo; `1` = el evento no pasa la validación, está duplicado o el lugar es ambiguo; `2` = uso incorrecto, faltan variables en `.env.local` (`Faltan variables en .env.local: ...`) o falló Sanity. Si la creación falla después de subir la imagen, el script intenta borrarla e informa si se borró o si quedó en Sanity (con su id) para borrarla desde el Studio.
+
+> No corras dos cargas a la vez: el control de duplicados no es atómico y dos corridas simultáneas pueden crear el mismo evento dos veces.
 
 El formato del JSON y el flujo para armarlo desde un flyer o un post están en la skill del proyecto `.agents/skills/tepexi-evento/SKILL.md`: pedile al agente "subí este evento" y adjuntá el material.
 

@@ -12,7 +12,8 @@ El usuario trae el material de un evento (un flyer, el texto de un post de Faceb
 - **Nunca publiques** ni escribas en Sanity por otro camino que el script. No edites ni borres eventos existentes.
 - **No inventes datos.** Si un precio, una hora de fin o un lugar no aparece en el material, no lo pongas. Preguntá o dejalo afuera.
 - **Si las fuentes se contradicen** (el flyer dice 18:00 y el post 19:00), preguntá cuál vale. No elijas vos.
-- **No corras el script sin confirmación explícita** de la ficha (paso 4).
+- **No crees el borrador sin confirmación explícita** de la ficha (paso 4). `--list-lugares` y `--dry-run` no escriben nada: se pueden correr antes de confirmar.
+- **Una carga a la vez.** No corras dos cargas en paralelo: el control de duplicados no es atómico y dos corridas simultáneas pueden crear el mismo evento dos veces.
 - Si el script dice que el evento está duplicado, contáselo al usuario. Solo cambiá el título o el slug si confirma que es otro evento.
 
 ## Pasos
@@ -24,11 +25,11 @@ El usuario trae el material de un evento (un flyer, el texto de un post de Faceb
    - Preguntá **solo** lo que falte o lo que esté en conflicto, todo junto.
    - Esperá un "sí" explícito antes de seguir.
 5. **Prueba en seco:** `pnpm evento:create <ruta.json> --dry-run`. Si falla, corregí el JSON y repetí. Contale al usuario los avisos (`Aviso: ...`).
-6. **Creá el borrador:** `pnpm evento:create <ruta.json>`. Pasale al usuario el enlace del Studio que imprime el script y recordale que el evento no se ve en el sitio hasta que lo publique.
+6. **Creá el borrador:** `pnpm evento:create <ruta.json>`. Pasale al usuario el enlace del Studio que imprime el script y recordale que el evento no se ve en el sitio hasta que lo publique. Si falla después de subir la imagen, el script intenta borrarla y dice si se borró o si quedó en Sanity (con su id); en ese caso pasale el aviso al usuario para que la borre desde el Studio.
 
 ## Cómo interpretar el material
 
-- **Fechas y horas**: escribilas en hora local de Tepexi, sin offset: `2026-12-20T18:00`. El script las convierte desde `America/Mexico_City`. Si el material no dice el año, usá la próxima fecha futura que coincida y avisalo en la ficha.
+- **Fechas y horas**: escribilas en hora local de Tepexi, sin offset: `2026-12-20T18:00`. El script las convierte desde `America/Mexico_City` (o desde `timezone`, si el evento es de otra zona). Una hora local que no existe en esa zona (salto de horario de verano) se rechaza. Si el material no dice el año, usá la próxima fecha futura que coincida y avisalo en la ficha.
 - **Sin hora de fin**: omití `endDate` y avisá que el evento quedará "en curso" hasta que se marque como finalizado en el Studio.
 - **"Todos los sábados", "cada martes y jueves"**: es una actividad semanal (`"scheduleType": "weekly"`). Los días van de 0 (domingo) a 6 (sábado). Si no hay fecha de inicio, preguntala. Las excepciones (cancelar o mover una sesión) se cargan después en el Studio.
 - **Descripción**: redactá en español, con lo que dice el material, en párrafos separados por una línea en blanco. Incluí costo, requisitos o contacto solo si aparecen.
@@ -46,7 +47,7 @@ El `alt` es obligatorio y va en español:
 
 ## Contrato del JSON
 
-Campos permitidos; el script rechaza cualquier otro para no perder datos mal nombrados.
+Campos permitidos; el script rechaza cualquier otro para no perder datos mal nombrados. Los espacios repetidos del título se colapsan. En `weekly`, `seriesStart`/`seriesEnd` son fechas `YYYY-MM-DD`, `weekday` un entero de 0 a 6, `startTime`/`endTime` horas `HH:mm` y `endsNextDay` un booleano; los errores de horario salen en español.
 
 | Campo | Obligatorio | Formato |
 |---|---|---|
@@ -94,4 +95,4 @@ Actividad semanal:
 |---|---|---|
 | 0 | Válido (en seco) o borrador creado | Seguir al paso siguiente o pasar el enlace |
 | 1 | El evento no pasa la validación, está duplicado o el lugar es ambiguo | Leer el mensaje, corregir el JSON o preguntar al usuario |
-| 2 | Uso incorrecto, falta configuración o falló Sanity | Si falta `SANITY_API_WRITE_TOKEN`, explicale cómo crearlo (ver README); si no, mostrar el error |
+| 2 | Uso incorrecto, falta configuración o falló Sanity | Si el mensaje es `Faltan variables en .env.local: ...`, nombrale las variables que lista. Para leer (`--list-lugares`, `--dry-run`) hace falta `SANITY_API_READ_TOKEN`; `SANITY_API_WRITE_TOKEN` solo se exige al crear (ver README para crearlo). Si no, mostrar el error |
