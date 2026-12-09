@@ -22,14 +22,19 @@ import { fileURLToPath } from 'node:url'
 
 // Node ejecuta TypeScript de forma nativa, pero exige extensiones en los imports relativos.
 // Los módulos de src/lib las omiten (convención de Next), así que se completan con ".ts".
+// Además se declaran como ESM: package.json no tiene "type": "module" y Node avisaría al reinterpretarlos.
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    let result
     try {
-      return nextResolve(specifier, context)
+      result = nextResolve(specifier, context)
     } catch (error) {
-      if (specifier.startsWith('.') && !path.extname(specifier)) return nextResolve(`${specifier}.ts`, context)
-      throw error
+      if (!specifier.startsWith('.') || path.extname(specifier)) throw error
+      result = nextResolve(`${specifier}.ts`, context)
     }
+    return result.url.endsWith('.ts') && !result.url.includes('/node_modules/')
+      ? { ...result, format: 'module-typescript' }
+      : result
   },
 })
 
