@@ -3,6 +3,7 @@
  * La usa `scripts/create-evento.mts` (vía `evento-cli.ts`); no hace red ni lee archivos para poder probarse aislada.
  */
 import { DEFAULT_EVENT_TIMEZONE, validateEventSchedule } from './event-schedule'
+import { markdownToPortableText, type PortableBlock } from './evento-markdown'
 
 export type MakeKey = () => string
 
@@ -27,7 +28,7 @@ export interface EventoDraft {
   schedule: EventoScheduleDraft
   location?: { lugar: string } | { text: string }
   isFeatured: boolean
-  seo?: { metaTitle?: string; metaDescription?: string }
+  seo?: { metaTitle?: string; metaDescription?: string; ogImageAlt?: string }
 }
 
 export type ParseResult =
@@ -41,7 +42,7 @@ interface ParseOptions {
 const TOP_LEVEL_KEYS = ['title', 'slug', 'description', 'image', 'scheduleType', 'timezone', 'date', 'endDate', 'weekly', 'location', 'isFeatured', 'seo']
 const WEEKLY_KEYS = ['seriesStart', 'seriesEnd', 'slots']
 const SLOT_KEYS = ['weekday', 'startTime', 'endTime', 'endsNextDay']
-const SEO_KEYS = ['metaTitle', 'metaDescription']
+const SEO_KEYS = ['metaTitle', 'metaDescription', 'ogImageAlt']
 const IMAGE_EXTENSIONS = /\.(jpe?g|png|webp)$/i
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -127,7 +128,10 @@ export interface PortableTextBlockDraft {
   children: { _type: 'span'; _key: string; text: string; marks: [] }[]
 }
 
-/** Cada párrafo separado por una línea en blanco se vuelve un bloque; los saltos simples se unen. */
+/**
+ * Conversión de texto plano (sin sintaxis). `buildEventoDocument` usa `markdownToPortableText`, que para un texto sin
+ * sintaxis produce exactamente estos mismos bloques; esta versión queda como referencia de esa equivalencia.
+ */
 export function toPortableText(text: string, makeKey: MakeKey): PortableTextBlockDraft[] {
   return text
     .split(/\n\s*\n/)
@@ -290,7 +294,7 @@ function parseLocation(value: unknown, errors: string[]): EventoDraft['location'
   return undefined
 }
 
-function parseSeo(value: unknown, errors: string[], warnings: string[]): EventoDraft['seo'] {
+function parseSeo(value: unknown, hasImage: boolean, errors: string[], warnings: string[]): EventoDraft['seo'] {
   if (value === undefined || value === null) return undefined
   if (!isRecord(value)) {
     errors.push('"seo" debe ser un objeto.')
@@ -298,15 +302,19 @@ function parseSeo(value: unknown, errors: string[], warnings: string[]): EventoD
   }
   errors.push(...unknownKeys(value, SEO_KEYS, 'seo.'))
   const seo: NonNullable<EventoDraft['seo']> = {}
-  for (const key of SEO_KEYS as (keyof typeof SEO_LIMITS)[]) {
+  for (const key of SEO_KEYS as (keyof NonNullable<EventoDraft['seo']>)[]) {
     if (!present(value, key)) continue
     const text = nonEmptyString(value[key])
     if (!text) {
       errors.push(`"seo.${key}" debe ser texto.`)
       continue
     }
+    if (key === 'ogImageAlt' && !hasImage) {
+      errors.push('"seo.ogImageAlt" necesita "image": es el texto alternativo de la imagen para redes.')
+      continue
+    }
     seo[key] = text
-    if (text.length > SEO_LIMITS[key]) {
+    if (key !== 'ogImageAlt' && text.length > SEO_LIMITS[key]) {
       warnings.push(`seo.${key} tiene ${text.length} caracteres; se recomiendan ${SEO_LIMITS[key]} como máximo.`)
     }
   }
@@ -337,7 +345,13 @@ export function parseEventoInput(raw: unknown, { makeKey }: ParseOptions): Parse
   let description: string | undefined
   if (present(raw, 'description')) {
     description = nonEmptyString(raw.description) ?? undefined
-    if (!description) errors.push('"description" debe ser texto.')
+    if (!description) {
+      errors.push('"description" debe ser texto.')
+    } else {
+      // Solo valida: las claves reales se generan al armar el documento, sin gastar las de los horarios.
+      const converted = markdownToPortableText(description, () => 'validacion')
+      if (!converted.ok) errors.push(...converted.errors.map((error) => `"description": ${error}`))
+    }
   }
 
   let image: EventoDraft['image']
@@ -379,7 +393,7 @@ export function parseEventoInput(raw: unknown, { makeKey }: ParseOptions): Parse
     errors.push('"isFeatured" debe ser true o false.')
   }
 
-  const seo = parseSeo(raw.seo, errors, seoWarnings)
+  const seo = parseSeo(raw.seo, present(raw, 'image'), errors, seoWarnings)
 
   if (errors.length || !title || !schedule) return { ok: false, errors }
 
@@ -471,7 +485,7 @@ export interface EventoDocument {
   _type: 'evento'
   title: string
   slug: { _type: 'slug'; current: string }
-  description?: PortableTextBlockDraft[]
+  description?: PortableBlock[]
   image?: { _type: 'image'; asset: { _type: 'reference'; _ref: string }; alt: string }
   scheduleType: 'single' | 'weekly'
   timezone: string
@@ -482,26 +496,47 @@ export interface EventoDocument {
   location?: { _type: 'reference'; _ref: string }
   locationText?: string
   isFeatured: boolean
-  seo?: { metaTitle?: string; metaDescription?: string }
+  seo?: {
+    metaTitle?: string
+    metaDescription?: string
+    ogImage?: { _type: 'image'; asset: { _type: 'reference'; _ref: string }; alt: string }
+  }
 }
 
 /** Arma el documento de Sanity. Solo acepta ids de borrador: este flujo nunca publica. */
 export function buildEventoDocument(evento: EventoDraft, options: BuildOptions): EventoDocument {
   if (!options.id.startsWith('drafts.')) throw new Error('El id debe empezar con "drafts."')
 
+  let description: PortableBlock[] | undefined
+  if (evento.description) {
+    const converted = markdownToPortableText(evento.description, options.makeKey)
+    if (!converted.ok) throw new Error(`La descripción no es válida:\n${converted.errors.join('\n')}`)
+    description = converted.blocks
+  }
+
+  // La imagen para redes es el mismo asset que la imagen del evento: no hay una segunda subida.
+  const { ogImageAlt, ...seoFields } = evento.seo ?? {}
+  const imageAssetId = evento.image && options.imageAssetId ? options.imageAssetId : undefined
+  const seo = {
+    ...seoFields,
+    ...(evento.image && imageAssetId
+      ? { ogImage: { _type: 'image' as const, asset: { _type: 'reference' as const, _ref: imageAssetId }, alt: ogImageAlt ?? evento.image.alt } }
+      : {}),
+  }
+
   return {
     _id: options.id,
     _type: 'evento' as const,
     title: evento.title,
     slug: { _type: 'slug' as const, current: evento.slug },
-    ...(evento.description ? { description: toPortableText(evento.description, options.makeKey) } : {}),
-    ...(evento.image && options.imageAssetId
-      ? { image: { _type: 'image' as const, asset: { _type: 'reference' as const, _ref: options.imageAssetId }, alt: evento.image.alt } }
+    ...(description ? { description } : {}),
+    ...(evento.image && imageAssetId
+      ? { image: { _type: 'image' as const, asset: { _type: 'reference' as const, _ref: imageAssetId }, alt: evento.image.alt } }
       : {}),
     ...evento.schedule,
     ...(options.lugarId ? { location: { _type: 'reference' as const, _ref: options.lugarId } } : {}),
     ...(!options.lugarId && options.locationText ? { locationText: options.locationText } : {}),
     isFeatured: evento.isFeatured,
-    ...(evento.seo ? { seo: evento.seo } : {}),
+    ...(Object.keys(seo).length ? { seo } : {}),
   }
 }

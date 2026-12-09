@@ -266,6 +266,7 @@ describe('buildEventoDocument', () => {
       endDate: '2026-12-21T03:30:00.000Z',
       location: { _type: 'reference', _ref: 'l1' },
       isFeatured: false,
+      seo: { ogImage: { _type: 'image', asset: { _type: 'reference', _ref: 'image-1' }, alt: 'Bailarines con máscaras de tecuán' } },
     })
   })
 
@@ -277,6 +278,56 @@ describe('buildEventoDocument', () => {
     expect(doc.image).toBeUndefined()
     expect(doc.description).toBeUndefined()
     expect(doc.seo).toEqual({ metaTitle: 'Tecuanes' })
+  })
+
+  it('convierte la descripción en Markdown a bloques de Portable Text (S27)', () => {
+    const { evento } = parseOk({ ...singleInput, description: '## Qué te llevás\n\n- **Danza** en vivo' })
+    const doc = buildEventoDocument(evento, { id: 'drafts.abc', imageAssetId: 'image-1', makeKey: keys() })
+    expect(doc.description).toEqual([
+      { _type: 'block', _key: 'k1', style: 'h2', markDefs: [], children: [{ _type: 'span', _key: 'k2', text: 'Qué te llevás', marks: [] }] },
+      {
+        _type: 'block',
+        _key: 'k3',
+        style: 'normal',
+        listItem: 'bullet',
+        level: 1,
+        markDefs: [],
+        children: [{ _type: 'span', _key: 'k4', text: 'Danza', marks: ['strong'] }, { _type: 'span', _key: 'k5', text: ' en vivo', marks: [] }],
+      },
+    ])
+  })
+
+  it('con imagen, seo.ogImage reutiliza el mismo asset y el alt de la imagen (S28)', () => {
+    const { evento } = parseOk({ ...singleInput, seo: { metaTitle: 'Tecuanes' } })
+    const doc = buildEventoDocument(evento, { id: 'drafts.abc', imageAssetId: 'image-1', makeKey: keys() })
+    expect(doc.seo).toEqual({
+      metaTitle: 'Tecuanes',
+      ogImage: { _type: 'image', asset: { _type: 'reference', _ref: 'image-1' }, alt: 'Bailarines con máscaras de tecuán' },
+    })
+    expect(doc.image?.asset._ref).toBe(doc.seo?.ogImage?.asset._ref)
+  })
+
+  it('seo.ogImageAlt se usa como alt de la imagen para redes y no se escribe como campo propio (S28)', () => {
+    const { evento } = parseOk({ ...singleInput, seo: { metaDescription: 'Danza en la plaza', ogImageAlt: 'Danzantes bajo las luces de la plaza' } })
+    const doc = buildEventoDocument(evento, { id: 'drafts.abc', imageAssetId: 'image-1', makeKey: keys() })
+    expect(doc.image?.alt).toBe('Bailarines con máscaras de tecuán')
+    expect(doc.seo).toEqual({
+      metaDescription: 'Danza en la plaza',
+      ogImage: { _type: 'image', asset: { _type: 'reference', _ref: 'image-1' }, alt: 'Danzantes bajo las luces de la plaza' },
+    })
+  })
+
+  it('el marcador de la prueba en seco aparece también en seo.ogImage (S28)', () => {
+    const { evento } = parseOk(singleInput)
+    const doc = buildEventoDocument(evento, { id: 'drafts.abc', imageAssetId: '(se sube al confirmar)', makeKey: keys() })
+    expect(doc.image?.asset._ref).toBe('(se sube al confirmar)')
+    expect(doc.seo?.ogImage?.asset._ref).toBe('(se sube al confirmar)')
+  })
+
+  it('sin imagen no hay seo.ogImage (S28)', () => {
+    const { evento } = parseOk({ ...singleInput, image: undefined })
+    const doc = buildEventoDocument(evento, { id: 'drafts.abc', locationText: 'Plaza Principal', makeKey: keys() })
+    expect(doc.seo).toBeUndefined()
   })
 
   it('rechaza ids que no sean de borrador', () => {
@@ -464,5 +515,45 @@ describe('parseEventoInput: entradas inválidas', () => {
 
   it('exige que description sea texto', () => {
     expect(parseErrors({ ...singleInput, description: 5 })).toEqual(['"description" debe ser texto.'])
+  })
+
+  it('acepta seo.ogImageAlt con imagen y lo conserva en el evento (S28)', () => {
+    const { evento, warnings } = parseOk({ ...singleInput, seo: { ogImageAlt: 'x'.repeat(200) } })
+    expect(evento.seo).toEqual({ ogImageAlt: 'x'.repeat(200) })
+    expect(warnings).toEqual([])
+  })
+
+  it('rechaza seo.ogImageAlt sin imagen (S28)', () => {
+    expect(parseErrors({ ...singleInput, image: undefined, seo: { ogImageAlt: 'Danzantes' } })).toEqual([
+      '"seo.ogImageAlt" necesita "image": es el texto alternativo de la imagen para redes.',
+    ])
+  })
+
+  it('exige que seo.ogImageAlt sea texto (S28)', () => {
+    for (const bad of [5, '  ', true, ['a']]) {
+      expect(parseErrors({ ...singleInput, seo: { ogImageAlt: bad } })).toEqual(['"seo.ogImageAlt" debe ser texto.'])
+    }
+  })
+
+  it('sigue rechazando claves de seo desconocidas', () => {
+    expect(parseErrors({ ...singleInput, seo: { ogImage: 'x' } })).toEqual(['Campo desconocido: "seo.ogImage".'])
+  })
+
+  it('un error de Markdown en la descripción sale en español con su línea (S27)', () => {
+    expect(parseErrors({ ...singleInput, description: 'Hola\n\n# Título\n\nUn **énfasis' })).toEqual([
+      '"description": Línea 3: el título de nivel 1 ("# ") no se admite; usá "## ", "### " o "#### ".',
+      '"description": Línea 5: la marca "**" no se cierra.',
+    ])
+  })
+
+  it('validar la descripción no consume claves: las sesiones semanales conservan su numeración (S27)', () => {
+    const { evento } = parseOk({
+      title: 'Taller',
+      description: '## Hola\n\n- uno',
+      scheduleType: 'weekly',
+      weekly: { seriesStart: '2027-01-09', slots: [{ weekday: 6, startTime: '10:00', endTime: '12:00' }] },
+    })
+    expect(evento.schedule).toMatchObject({ weekly: { slots: [{ _key: 'k1' }] } })
+    expect(evento.description).toBe('## Hola\n\n- uno')
   })
 })

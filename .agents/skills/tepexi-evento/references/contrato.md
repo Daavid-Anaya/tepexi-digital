@@ -10,21 +10,21 @@ Campos permitidos; el script rechaza cualquier otro para no perder datos mal nom
 |---|---|---|
 | `title` | Sí | Texto |
 | `slug` | No | Minúsculas, números y guiones; si falta se genera del título |
-| `description` | No | Texto plano, párrafos separados por una línea en blanco |
+| `description` | No | Markdown reducido (ver "La descripción"); sin sintaxis es texto plano, párrafos separados por una línea en blanco |
 | `image` | No | `{ "path": "<ruta .jpg/.jpeg/.png/.webp>", "alt": "<texto>" }` |
 | `scheduleType` | No | `"single"` (por defecto) o `"weekly"` |
 | `date` / `endDate` | Sí / No, en eventos únicos | `2026-12-20T18:00` |
 | `weekly` | Sí, en semanales | `{ "seriesStart": "2027-01-09", "seriesEnd"?: "2027-03-27", "slots": [{ "weekday": 6, "startTime": "10:00", "endTime": "12:00", "endsNextDay"?: false }] }` |
 | `location` | No | `{ "lugar": "<nombre exacto del directorio>" }` o `{ "text": "<lugar no registrado>" }` |
 | `isFeatured` | No | `true` / `false` |
-| `seo` | No | `{ "metaTitle"?: "...", "metaDescription"?: "..." }` |
+| `seo` | No | `{ "metaTitle"?: "...", "metaDescription"?: "...", "ogImageAlt"?: "..." }`; `ogImageAlt` solo con `image` |
 
 Evento único:
 
 ```json
 {
   "title": "Noche de Tecuanes",
-  "description": "Danza tradicional de los Tecuanes en la plaza.\n\nEntrada libre.",
+  "description": "Danza tradicional de los Tecuanes en la plaza.\n\n!!! Entrada libre.",
   "image": { "path": "C:/ruta/a/tecuanes.jpg", "alt": "Danzantes con máscaras de tecuán en la plaza principal" },
   "date": "2026-12-20T18:00",
   "endDate": "2026-12-20T21:30",
@@ -52,13 +52,69 @@ Actividad semanal:
 - **Fechas y horas**: escribilas en hora local de Tepexi, sin offset: `2026-12-20T18:00`. El script las convierte desde `America/Mexico_City` (o desde `timezone`, si el evento es de otra zona). Una hora local que no existe en esa zona (salto de horario de verano) se rechaza. Si el material no dice el año, usá la próxima fecha futura que coincida y avisalo en la ficha.
 - **Sin hora de fin**: omití `endDate` y avisá que el evento quedará "en curso" hasta que se marque como finalizado en el Studio.
 - **"Todos los sábados", "cada martes y jueves"**: es una actividad semanal (`"scheduleType": "weekly"`). Los días van de 0 (domingo) a 6 (sábado). Si no hay fecha de inicio, preguntala. Las excepciones (cancelar o mover una sesión) se cargan después en el Studio.
-- **Descripción**: redactá en español, con lo que dice el material, en párrafos separados por una línea en blanco. Incluí costo, requisitos o contacto solo si aparecen. No inventes precios, horas de fin ni lugares que el material no dice: preguntá o dejalos afuera.
+- **Descripción**: ver "La descripción". Redactala en español con lo que dice el material; el costo, la gratuidad, la inscripción y los enlaces solo si aparecen, y si faltan, preguntá. No inventes precios, horas de fin ni lugares.
 - **Destacado** (`isFeatured`): `true` solo si el usuario lo pide.
-- **SEO** (opcional): `metaTitle` de hasta 60 caracteres y `metaDescription` de hasta 160.
+- **SEO** (opcional): `metaTitle` de hasta 60 caracteres y `metaDescription` de hasta 160. Con `image`, el script ya usa esa misma imagen como imagen para redes (Open Graph) sin subirla otra vez; su alt es el de la imagen, o `seo.ogImageAlt` si querés uno distinto (por ejemplo, una descripción de la escena en vez del texto del flyer).
+
+## La descripción
+
+El script convierte este Markdown reducido a los bloques del Studio. Bloques separados por una línea en blanco; dentro de un párrafo, los saltos de línea simples se unen con un espacio.
+
+| Sintaxis | Resultado |
+|---|---|
+| `## `, `### `, `#### ` al inicio de la línea | Título, subtítulo, encabezado menor |
+| `> ` | Cita |
+| `!!! ` | Aviso importante |
+| `- ` | Ítem con viñetas (una línea = un ítem) |
+| `1. ` | Ítem numerado (una línea = un ítem; el número da igual) |
+| `**x**` / `*x*` / `==x==` | Negrita / cursiva / resaltado |
+| `[texto](https://…)` | Enlace; solo `http:`, `https:` o `mailto:` |
+| `\*` `\=` `\[` `\]` `\\` | El carácter literal |
+
+Una línea normal justo después de una cita, un aviso o un ítem continúa ese bloque; después de un título empieza un párrafo. Se rechazan (exit 1, con el número de línea): `# ` y `##### `, listas anidadas con sangría, imágenes `![`, comillas invertidas, tablas `|`, marcas sin cerrar y enlaces con otro esquema. Un texto sin sintaxis queda igual que antes.
+
+### Cómo redactarla
+
+Estructura, en este orden:
+
+1. **Gancho**: qué se lleva quien asiste (el beneficio, no solo el tema).
+2. **Público**: a quién le habla (familias, niños, principiantes…).
+3. **Logística clara**: fecha, hora, lugar exacto y costo (o que es gratis).
+4. **Un único llamado a la acción**, directo ("Reservá tu lugar", "No te lo pierdas"), con enlace solo si el material lo da.
+
+No inventes costo, gratuidad, forma de inscripción ni enlaces. Si el material no lo dice, preguntá antes de armar el JSON.
+
+Cuándo usar cada recurso, solo si ordena la información (un evento sencillo puede ser dos párrafos):
+
+- **Títulos** (`## `, `### `): para separar bloques largos, como "Qué vas a vivir" o "Cómo llegar". No repitas el título del evento como `##`: la página ya lo muestra.
+- **Listas**: para programa, actividades, qué llevar o requisitos. Numerada solo si el orden importa (pasos).
+- **Cita** (`> `): una frase del material, de un testimonio o un lema; no para datos.
+- **Aviso** (`!!! `): lo que no se puede pasar por alto (cupo limitado, llegar temprano, requisito).
+- **Resaltado** (`==x==`) y **negrita**: una o dos veces por texto (la gratuidad, la fecha límite).
+
+Ejemplo para un evento genérico (los datos son de muestra; en una carga real salen del material):
+
+```markdown
+Una tarde para aprender a **modelar barro** y llevarte tu primera pieza.
+
+Pensado para niñas, niños y familias, sin experiencia previa.
+
+## Qué vas a vivir
+
+- Taller guiado de modelado
+- Materiales incluidos
+- Una pieza para llevar a casa
+
+!!! Cupo limitado: llegá 15 minutos antes.
+
+**Sábado 9 de enero, 10:00 a 12:00**, en la Casa de Cultura. ==Entrada gratuita==.
+
+[Reservá tu lugar](https://ejemplo.mx/reservar)
+```
 
 ## La ficha
 
-Tabla con título, tipo (único o semanal), inicio y fin en hora local, lugar (y si quedó enlazado al directorio o como texto), imagen y su alt, destacado y SEO. Debajo, la descripción completa. Preguntá **solo** lo que falte o esté en conflicto, todo junto, y esperá un "sí" explícito antes de seguir.
+Tabla con título, tipo (único o semanal), inicio y fin en hora local, lugar (y si quedó enlazado al directorio o como texto), imagen, su alt y el alt de la imagen para redes (`seo.ogImageAlt`, o "igual que el alt de la imagen"), destacado y SEO. Debajo, la descripción completa **en Markdown**, tal como va en el JSON. Preguntá **solo** lo que falte o esté en conflicto, todo junto, y esperá un "sí" explícito antes de seguir.
 
 ## La imagen
 
@@ -66,7 +122,7 @@ Para subir una imagen hace falta su ruta en disco; si el usuario la pegó en el 
 
 Un flyer con mucho texto suele verse mal como imagen del evento, porque la página la recorta y las letras quedan chicas. Si la única imagen es un flyer, avisale y sugerile una foto del lugar o de una edición anterior. Si no tiene otra, usá el flyer igual.
 
-El `alt` es obligatorio y va en español:
+El `alt` es obligatorio y va en español. La misma imagen se usa para compartir en redes; su alt sale de `seo.ogImageAlt` o, si falta, de este:
 
 - **Foto**: describí lo que se ve ("Danzantes con máscaras de tecuán en la plaza principal").
 - **Flyer**: resumí lo que dice ("Flyer de la Noche de Tecuanes: sábado 20 de diciembre, 18:00, Plaza Principal").

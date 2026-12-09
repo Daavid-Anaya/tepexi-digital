@@ -461,6 +461,78 @@ describe('tokens (S17)', () => {
   })
 })
 
+describe('descripción en Markdown e imagen para redes (S27, S28)', () => {
+  const withEvento = (extra: Record<string, unknown>) => ({ files: { [JSON_FILE]: JSON.stringify({ ...validEvento, ...extra }) } })
+
+  it('la creación real escribe seo.ogImage con el mismo asset y una sola subida', async () => {
+    const t = setup()
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
+    expect(t.uploads).toEqual([{ type: 'image', filename: 'flyer.jpg' }])
+    expect(t.created[0].seo).toEqual({
+      ogImage: { _type: 'image', asset: { _type: 'reference', _ref: ASSET_ID }, alt: 'Bailarines con máscaras de tecuán' },
+    })
+  })
+
+  it('usa seo.ogImageAlt como alt para redes y deja el alt de la imagen intacto', async () => {
+    const t = setup(withEvento({ seo: { ogImageAlt: 'Danzantes en la plaza al anochecer' } }))
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
+    expect(t.created[0].image).toEqual({ _type: 'image', asset: { _type: 'reference', _ref: ASSET_ID }, alt: 'Bailarines con máscaras de tecuán' })
+    expect(t.created[0].seo).toEqual({
+      ogImage: { _type: 'image', asset: { _type: 'reference', _ref: ASSET_ID }, alt: 'Danzantes en la plaza al anochecer' },
+    })
+  })
+
+  it('la prueba en seco muestra el mismo marcador en image y en seo.ogImage, sin subir nada', async () => {
+    const t = setup()
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], t.deps)).toBe(0)
+    const preview = JSON.parse(t.out[1])
+    expect(preview.image.asset._ref).toBe('(se sube al confirmar)')
+    expect(preview.seo).toEqual({
+      ogImage: { _type: 'image', asset: { _type: 'reference', _ref: '(se sube al confirmar)' }, alt: 'Bailarines con máscaras de tecuán' },
+    })
+    expect(t.uploads).toEqual([])
+    expect(t.created).toEqual([])
+  })
+
+  it('seo.ogImageAlt sin imagen sale con 1 sin tocar Sanity', async () => {
+    const t = setup(withEvento({ image: undefined, seo: { ogImageAlt: 'Danzantes' } }))
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(1)
+    expect(t.err).toEqual([[
+      'El evento no pasa la validación:',
+      '  - "seo.ogImageAlt" necesita "image": es el texto alternativo de la imagen para redes.',
+    ].join('\n')])
+    expect(t.calls).toEqual([])
+    expect(t.factories).toEqual({ read: [], write: [] })
+  })
+
+  it('un error de Markdown en la descripción sale con 1, con su línea, sin tocar Sanity', async () => {
+    const t = setup(withEvento({ description: 'Hola\n\n# Título' }))
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(1)
+    expect(t.err).toEqual([[
+      'El evento no pasa la validación:',
+      '  - "description": Línea 3: el título de nivel 1 ("# ") no se admite; usá "## ", "### " o "#### ".',
+    ].join('\n')])
+    expect(t.calls).toEqual([])
+  })
+
+  it('la descripción en Markdown llega al documento como bloques de Portable Text', async () => {
+    const t = setup(withEvento({ description: '## Qué te llevás\n\n- Danza' }))
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
+    expect(t.created[0].description).toMatchObject([
+      { style: 'h2', children: [{ text: 'Qué te llevás' }] },
+      { style: 'normal', listItem: 'bullet', level: 1, children: [{ text: 'Danza' }] },
+    ])
+  })
+
+  it('con el borrador ya creado y un error de Sanity, la limpieza no cambia: no borra la imagen y sale con 0', async () => {
+    const t = setup({ createError: new Error('timeout'), draftExists: true })
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
+    expect(t.uploads).toHaveLength(1)
+    expect(t.deleted).toEqual([])
+    expect(t.err).toEqual(['La creación devolvió un error, pero el borrador sí se creó.'])
+  })
+})
+
 describe('script real (S20)', () => {
   it('node scripts/create-evento.mts sin argumentos resuelve los imports y sale con 2', () => {
     const script = fileURLToPath(new URL('../../scripts/create-evento.mts', import.meta.url))
