@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   buildEventoDocument,
@@ -7,6 +8,7 @@ import {
   parseEventoInput,
   slugify,
   toPortableText,
+  translateScheduleError,
 } from './evento-draft'
 
 function keys() {
@@ -58,6 +60,33 @@ describe('localToInstant', () => {
   it('rechaza fechas que no existen o mal formadas', () => {
     expect(localToInstant('2026-02-30T10:00', 'America/Mexico_City')).toBeNull()
     expect(localToInstant('20 de diciembre', 'America/Mexico_City')).toBeNull()
+  })
+
+  it('devuelve null para una hora local que no existe (salto de horario de verano)', () => {
+    expect(localToInstant('2026-03-08T02:30', 'America/New_York')).toBeNull()
+    expect(localToInstant('2026-03-08T02:00', 'America/New_York')).toBeNull()
+    expect(localToInstant('2026-03-08T02:59:59', 'America/New_York')).toBeNull()
+  })
+
+  it('conserva las horas vecinas al salto de horario de verano', () => {
+    expect(localToInstant('2026-03-08T01:59', 'America/New_York')).toBe('2026-03-08T06:59:00.000Z')
+    expect(localToInstant('2026-03-08T03:00', 'America/New_York')).toBe('2026-03-08T07:00:00.000Z')
+  })
+
+  it('usa el instante más temprano en una hora local repetida', () => {
+    expect(localToInstant('2026-11-01T01:30', 'America/New_York')).toBe('2026-11-01T05:30:00.000Z')
+    expect(localToInstant('2026-11-01T01:00', 'America/New_York')).toBe('2026-11-01T05:00:00.000Z')
+    expect(localToInstant('2026-11-01T02:00', 'America/New_York')).toBe('2026-11-01T07:00:00.000Z')
+  })
+
+  it('convierte una hora normal en una zona con horario de verano', () => {
+    expect(localToInstant('2026-07-01T12:00', 'America/New_York')).toBe('2026-07-01T16:00:00.000Z')
+    expect(localToInstant('2026-01-15T12:00', 'America/New_York')).toBe('2026-01-15T17:00:00.000Z')
+  })
+
+  it('no altera la zona por defecto en las fechas de cambio de horario de otros países', () => {
+    expect(localToInstant('2026-03-08T02:30', 'America/Mexico_City')).toBe('2026-03-08T08:30:00.000Z')
+    expect(localToInstant('2026-11-01T01:30', 'America/Mexico_City')).toBe('2026-11-01T07:30:00.000Z')
   })
 })
 
@@ -146,7 +175,7 @@ describe('parseEventoInput', () => {
 
   it('aplica la misma regla de horario que el Studio', () => {
     expect(parseErrors({ ...singleInput, endDate: '2026-12-20T17:00' })).toEqual([
-      'Horario inválido: End date must follow start date.',
+      'Horario inválido: La fecha de fin debe ser posterior a la de inicio.',
     ])
   })
 
@@ -188,6 +217,18 @@ describe('findLugar', () => {
 
   it('informa que no existe cuando nada se parece', () => {
     expect(findLugar(lugares, 'Mercado municipal')).toEqual({ status: 'missing' })
+  })
+
+  it('ignora lugares cuyo título queda vacío al normalizarlo', () => {
+    const conVacios = [{ _id: 'v1', title: '   ' }, { _id: 'v2', title: '\u0301' }, ...lugares]
+    expect(findLugar(conVacios, 'Mercado municipal')).toEqual({ status: 'missing' })
+    expect(findLugar(conVacios, 'plaza principal')).toEqual({ status: 'found', lugar: lugares[0] })
+    expect(findLugar(conVacios, 'convento')).toEqual({ status: 'ambiguous', candidates: [lugares[1], lugares[2]] })
+  })
+
+  it('devuelve missing cuando el nombre buscado queda vacío', () => {
+    expect(findLugar(lugares, '   ')).toEqual({ status: 'missing' })
+    expect(findLugar([{ _id: 'v1', title: ' ' }, ...lugares], '')).toEqual({ status: 'missing' })
   })
 })
 
@@ -242,5 +283,169 @@ describe('buildEventoDocument', () => {
   it('rechaza ids que no sean de borrador', () => {
     const { evento } = parseOk(singleInput)
     expect(() => buildEventoDocument(evento, { id: 'abc', makeKey: keys() })).toThrow('El id debe empezar con "drafts."')
+  })
+})
+
+describe('título', () => {
+  it('colapsa los espacios repetidos y deriva el slug del título limpio', () => {
+    const { evento } = parseOk({ ...singleInput, title: '  Noche   de \t Tecuanes  ' })
+    expect(evento.title).toBe('Noche de Tecuanes')
+    expect(evento.slug).toBe('noche-de-tecuanes')
+  })
+})
+
+describe('translateScheduleError', () => {
+  it('traduce un mensaje conocido', () => {
+    expect(translateScheduleError('End date must follow start date.')).toBe('La fecha de fin debe ser posterior a la de inicio.')
+  })
+
+  it('muestra tal cual un mensaje sin traducción', () => {
+    expect(translateScheduleError('Something new.')).toBe('Something new.')
+  })
+
+  it('traduce el error de zona horaria de Intl', () => {
+    expect(translateScheduleError('Invalid time zone specified: Mars/Base')).toBe('Zona horaria inválida: Mars/Base.')
+  })
+
+  it('cubre todos los mensajes que puede producir event-schedule.ts', () => {
+    const source = readFileSync(new URL('./event-schedule.ts', import.meta.url), 'utf-8')
+    const messages = [...source.matchAll(/new Error\('((?:[^'\\]|\\.)*)'\)/g)].map((match) => match[1])
+    messages.push('Invalid event schedule.')
+    expect(messages.length).toBeGreaterThan(20)
+    for (const message of messages) {
+      expect(translateScheduleError(message), message).not.toBe(message)
+    }
+  })
+
+  it('muestra en español los errores del horario al validar un evento', () => {
+    const base = { title: 'Taller', scheduleType: 'weekly' }
+    const slot = { weekday: 6, startTime: '10:00', endTime: '12:00' }
+    expect(parseErrors({ ...base, weekly: { seriesStart: '2027-01-09', slots: [{ ...slot, startTime: '12:00', endTime: '10:00' }] } })).toEqual([
+      'Horario inválido: El fin debe ser posterior al inicio; marcá "endsNextDay" solo en sesiones nocturnas de menos de 24 horas.',
+    ])
+    expect(parseErrors({ ...base, weekly: { seriesStart: '2027-01-09', seriesEnd: '2027-01-02', slots: [slot] } })).toEqual([
+      'Horario inválido: El fin de la serie no puede ser anterior a su inicio.',
+    ])
+    expect(parseErrors({ ...base, weekly: { seriesStart: '2027-01-09', slots: [] } })).toEqual([
+      'Horario inválido: Indicá entre 1 y 21 sesiones semanales.',
+    ])
+  })
+})
+
+describe('parseEventoInput: entradas inválidas', () => {
+  const weeklyBase = { title: 'Taller', scheduleType: 'weekly' }
+  const slot = { weekday: 6, startTime: '10:00', endTime: '12:00' }
+  const weekly = (overrides: Record<string, unknown> = {}, slotOverrides: Record<string, unknown> = {}) => ({
+    ...weeklyBase,
+    weekly: { seriesStart: '2027-01-09', slots: [{ ...slot, ...slotOverrides }], ...overrides },
+  })
+
+  it('exige seriesStart en una actividad semanal', () => {
+    expect(parseErrors({ ...weeklyBase, weekly: { slots: [slot] } })).toEqual([
+      'Falta "weekly.seriesStart" (fecha de inicio de la serie, como 2027-01-09).',
+    ])
+  })
+
+  it('valida que seriesStart y seriesEnd sean fechas YYYY-MM-DD', () => {
+    for (const bad of [20270109, '09/01/2027', '2027-02-30', '2027-1-9', true]) {
+      expect(parseErrors(weekly({ seriesStart: bad }))).toEqual(['"weekly.seriesStart" debe ser una fecha como 2027-01-09.'])
+      expect(parseErrors(weekly({ seriesEnd: bad }))).toEqual(['"weekly.seriesEnd" debe ser una fecha como 2027-03-27.'])
+    }
+  })
+
+  it('valida que weekday sea un entero de 0 a 6', () => {
+    for (const bad of ['sábado', 7, -1, 1.5, '6', null]) {
+      expect(parseErrors(weekly({}, { weekday: bad }))).toEqual([
+        '"weekly.slots[0].weekday" debe ser un entero de 0 (domingo) a 6 (sábado).',
+      ])
+    }
+  })
+
+  it('valida que startTime y endTime sean HH:mm', () => {
+    for (const bad of ['10', 1000, '25:00', '10:60', '10:00:00', null]) {
+      expect(parseErrors(weekly({}, { startTime: bad }))).toEqual(['"weekly.slots[0].startTime" debe ser una hora como 10:00.'])
+      expect(parseErrors(weekly({}, { endTime: bad }))).toEqual(['"weekly.slots[0].endTime" debe ser una hora como 10:00.'])
+    }
+  })
+
+  it('valida que endsNextDay sea booleano', () => {
+    expect(parseErrors(weekly({}, { endsNextDay: 'sí' }))).toEqual(['"weekly.slots[0].endsNextDay" debe ser true o false.'])
+    expect(parseErrors(weekly({}, { endsNextDay: 1 }))).toEqual(['"weekly.slots[0].endsNextDay" debe ser true o false.'])
+  })
+
+  it('acepta endsNextDay booleano y lo respeta', () => {
+    const { evento } = parseOk(weekly({}, { startTime: '22:00', endTime: '02:00', endsNextDay: true }))
+    expect(evento.schedule).toMatchObject({ weekly: { slots: [{ startTime: '22:00', endTime: '02:00', endsNextDay: true }] } })
+  })
+
+  it('junta los errores de todas las sesiones antes de validar el horario', () => {
+    expect(parseErrors({
+      ...weeklyBase,
+      weekly: {
+        seriesStart: 'pronto',
+        slots: [{ weekday: 9, startTime: 'x', endTime: '12:00' }, { weekday: 1, startTime: '10:00', endTime: '11:00', endsNextDay: 'no' }],
+      },
+    })).toEqual([
+      '"weekly.seriesStart" debe ser una fecha como 2027-01-09.',
+      '"weekly.slots[0].weekday" debe ser un entero de 0 (domingo) a 6 (sábado).',
+      '"weekly.slots[0].startTime" debe ser una hora como 10:00.',
+      '"weekly.slots[1].endsNextDay" debe ser true o false.',
+    ])
+  })
+
+  it('rechaza sesiones que no son objetos y una lista de sesiones que no es lista', () => {
+    expect(parseErrors({ ...weeklyBase, weekly: { seriesStart: '2027-01-09', slots: ['sábado'] } })).toEqual(['"weekly.slots[0]" debe ser un objeto.'])
+    expect(parseErrors({ ...weeklyBase, weekly: { seriesStart: '2027-01-09', slots: 'sábados' } })).toEqual(['"weekly.slots" debe ser una lista de sesiones.'])
+  })
+
+  it('exige "weekly" y rechaza fechas únicas en una actividad semanal', () => {
+    expect(parseErrors(weeklyBase)).toEqual(['Falta "weekly" con "seriesStart" y "slots".'])
+    expect(parseErrors({ ...weekly(), date: '2026-12-20T18:00', endDate: '2026-12-20T19:00' })).toEqual([
+      'Una actividad semanal usa "weekly", no "date" ni "endDate".',
+    ])
+  })
+
+  it('rechaza "weekly" en un evento único y un scheduleType desconocido', () => {
+    expect(parseErrors({ ...singleInput, weekly: { seriesStart: '2027-01-09', slots: [slot] } })).toEqual([
+      '"weekly" solo se usa con "scheduleType": "weekly".',
+    ])
+    expect(parseErrors({ ...singleInput, scheduleType: 'monthly' })).toEqual(['"scheduleType" debe ser "single" o "weekly".'])
+  })
+
+  it('rechaza una zona horaria inválida', () => {
+    for (const bad of ['Mars/Base', '', 5]) {
+      expect(parseErrors({ ...singleInput, timezone: bad })).toEqual(['"timezone" debe ser un identificador IANA como America/Mexico_City.'])
+    }
+  })
+
+  it('rechaza una hora local inexistente en la zona del evento', () => {
+    expect(parseErrors({ ...singleInput, timezone: 'America/New_York', date: '2026-03-08T02:30', endDate: undefined })).toEqual([
+      '"date" debe ser una fecha y hora como 2026-12-20T18:00.',
+    ])
+  })
+
+  it('exige isFeatured booleano', () => {
+    for (const bad of ['sí', 1, 'true']) {
+      expect(parseErrors({ ...singleInput, isFeatured: bad })).toEqual(['"isFeatured" debe ser true o false.'])
+    }
+  })
+
+  it('exige que seo y location sean objetos', () => {
+    for (const bad of ['texto', 5, ['a'], true]) {
+      expect(parseErrors({ ...singleInput, seo: bad })).toEqual(['"seo" debe ser un objeto.'])
+      expect(parseErrors({ ...singleInput, location: bad })).toEqual(['"location" debe ser { "lugar": "..." } o { "text": "..." }.'])
+    }
+  })
+
+  it('exige que description sea texto', () => {
+    expect(parseErrors({ ...singleInput, description: 5 })).toEqual(['"description" debe ser texto.'])
+  })
+})
+
+describe('comentario del módulo', () => {
+  it('nombra el script real scripts/create-evento.mts', () => {
+    const source = readFileSync(new URL('./evento-draft.ts', import.meta.url), 'utf-8')
+    expect(source).toContain('scripts/create-evento.mts')
+    expect(source).not.toContain('create-evento.ts')
   })
 })

@@ -1,6 +1,6 @@
 /**
  * Lógica pura para crear eventos como borrador en Sanity a partir de un JSON.
- * La usa `scripts/create-evento.ts`; no hace red ni lee archivos para poder probarse aislada.
+ * La usa `scripts/create-evento.mts` (vía `evento-cli.ts`); no hace red ni lee archivos para poder probarse aislada.
  */
 import { DEFAULT_EVENT_TIMEZONE, validateEventSchedule } from './event-schedule'
 
@@ -43,6 +43,8 @@ const WEEKLY_KEYS = ['seriesStart', 'seriesEnd', 'slots']
 const SLOT_KEYS = ['weekday', 'startTime', 'endTime', 'endsNextDay']
 const SEO_KEYS = ['metaTitle', 'metaDescription']
 const IMAGE_EXTENSIONS = /\.(jpe?g|png|webp)$/i
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const SEO_LIMITS = { metaTitle: 60, metaDescription: 160 } as const
 
@@ -105,9 +107,16 @@ export function localToInstant(value: string, timezone: string): string | null {
     return Number.isFinite(epoch) ? new Date(epoch).toISOString() : null
   }
 
+  // Mismo criterio que `wallClock().toInstant` de event-schedule.ts: se prueban los offsets a ambos lados de
+  // un cambio de horario y se conservan los instantes cuya hora local es exactamente la pedida.
+  // Sin ninguno (hueco de horario de verano) no hay instante: null. Con varios (hora repetida), el más temprano.
   const nominal = Date.parse(`${match[1]}T${match[2]}:${match[3]}:${match[4] ?? '00'}Z`)
-  const guess = nominal - offsetMs(nominal, timezone)
-  return new Date(nominal - offsetMs(guess, timezone)).toISOString()
+  const candidates = new Set<number>()
+  for (const hours of [-36, -12, 0, 12, 36]) {
+    const candidate = nominal - offsetMs(nominal + hours * 3_600_000, timezone)
+    if (candidate + offsetMs(candidate, timezone) === nominal) candidates.add(candidate)
+  }
+  return candidates.size ? new Date(Math.min(...candidates)).toISOString() : null
 }
 
 export interface PortableTextBlockDraft {
@@ -131,6 +140,53 @@ export function toPortableText(text: string, makeKey: MakeKey): PortableTextBloc
       markDefs: [],
       children: [{ _type: 'span', _key: makeKey(), text: paragraph, marks: [] }],
     }))
+}
+
+const SCHEDULE_ERRORS_ES: Record<string, string> = {
+  'Invalid schedule object.': 'El horario no es un objeto válido.',
+  'Required schedule field is missing.': 'Falta un campo obligatorio del horario.',
+  'Schedule flags must be boolean.': 'Los indicadores del horario deben ser true o false.',
+  'Use a valid calendar date (year 0001–9998).': 'Usá una fecha válida del calendario (año 0001–9998).',
+  'Use a datetime with an explicit timezone offset.': 'Usá una fecha y hora con el desfase de zona horaria explícito.',
+  'Invalid datetime.': 'Fecha y hora inválidas.',
+  'Use a time in HH:mm format.': 'Usá una hora con formato HH:mm.',
+  'End must follow start; select next day only for overnight sessions shorter than 24 hours.':
+    'El fin debe ser posterior al inicio; marcá "endsNextDay" solo en sesiones nocturnas de menos de 24 horas.',
+  'Invalid schedule type.': '"scheduleType" debe ser "single" o "weekly".',
+  'End date must follow start date.': 'La fecha de fin debe ser posterior a la de inicio.',
+  'Series end cannot precede series start.': 'El fin de la serie no puede ser anterior a su inicio.',
+  'Provide 1–21 weekly slots.': 'Indicá entre 1 y 21 sesiones semanales.',
+  'Weekly slot keys must be unique.': 'Las claves de las sesiones semanales deben ser únicas.',
+  'Select a weekday (0–6).': 'Elegí un día de la semana (0–6).',
+  'At most 500 exceptions are supported per series.': 'Se admiten como máximo 500 excepciones por serie.',
+  'Exception must identify a scheduled date and an existing slot key within series bounds.':
+    'La excepción debe indicar una fecha programada y una sesión existente dentro de los límites de la serie.',
+  'Only one exception is allowed per date and slot.': 'Solo se permite una excepción por fecha y sesión.',
+  'Select cancellation or replacement.': 'Elegí cancelación o reemplazo.',
+  'Cancellation cannot contain replacement fields.': 'Una cancelación no puede incluir campos de reemplazo.',
+  'Unknown-end sessions cannot have an end time or next-day flag.':
+    'Una sesión sin fin conocido no puede tener hora de fin ni marcar el día siguiente.',
+  'Replacement sessions need an end time or explicit unknown end.':
+    'Un reemplazo necesita hora de fin o marcar el fin como desconocido.',
+  'Manual occurrence closure is only for unknown-end sessions.':
+    'El cierre manual de una sesión solo aplica a sesiones sin fin conocido.',
+  'Invalid event schedule.': 'Horario del evento inválido.',
+  'A valid evaluation clock is required.': 'Se necesita un reloj de evaluación válido.',
+}
+
+/**
+ * Traduce un mensaje de `validateEventSchedule` (event-schedule.ts, en inglés porque lo comparte el Studio).
+ * Un mensaje sin traducción se devuelve tal cual.
+ */
+export function translateScheduleError(message: string): string {
+  const known = SCHEDULE_ERRORS_ES[message]
+  if (known) return known
+  const timezone = /^Invalid time zone specified: (.+)$/.exec(message)
+  return timezone ? `Zona horaria inválida: ${timezone[1]}.` : message
+}
+
+function isDateString(value: unknown): value is string {
+  return typeof value === 'string' && DATE_PATTERN.test(value) && isRealDate(value)
 }
 
 function parseSchedule(input: Record<string, unknown>, timezone: string, makeKey: MakeKey, errors: string[]): EventoScheduleDraft | null {
@@ -172,22 +228,44 @@ function parseSchedule(input: Record<string, unknown>, timezone: string, makeKey
     return null
   }
 
+  const typeErrorsBefore = errors.length
+  if (!present(weekly, 'seriesStart')) {
+    errors.push('Falta "weekly.seriesStart" (fecha de inicio de la serie, como 2027-01-09).')
+  } else if (!isDateString(weekly.seriesStart)) {
+    errors.push('"weekly.seriesStart" debe ser una fecha como 2027-01-09.')
+  }
+  if (present(weekly, 'seriesEnd') && !isDateString(weekly.seriesEnd)) {
+    errors.push('"weekly.seriesEnd" debe ser una fecha como 2027-03-27.')
+  }
+
   const slots = weekly.slots.map((slot, index): WeeklySlotInput | null => {
+    const at = `weekly.slots[${index}]`
     if (!isRecord(slot)) {
-      errors.push(`"weekly.slots[${index}]" debe ser un objeto.`)
+      errors.push(`"${at}" debe ser un objeto.`)
       return null
     }
-    errors.push(...unknownKeys(slot, SLOT_KEYS, `weekly.slots[${index}].`))
+    errors.push(...unknownKeys(slot, SLOT_KEYS, `${at}.`))
+    if (typeof slot.weekday !== 'number' || !Number.isInteger(slot.weekday) || slot.weekday < 0 || slot.weekday > 6) {
+      errors.push(`"${at}.weekday" debe ser un entero de 0 (domingo) a 6 (sábado).`)
+    }
+    for (const key of ['startTime', 'endTime'] as const) {
+      if (typeof slot[key] !== 'string' || !TIME_PATTERN.test(slot[key])) {
+        errors.push(`"${at}.${key}" debe ser una hora como 10:00.`)
+      }
+    }
+    if (present(slot, 'endsNextDay') && typeof slot.endsNextDay !== 'boolean') {
+      errors.push(`"${at}.endsNextDay" debe ser true o false.`)
+    }
     return {
       _type: 'weeklySlot',
       _key: makeKey(),
       weekday: slot.weekday as number,
       startTime: slot.startTime as string,
       endTime: slot.endTime as string,
-      endsNextDay: slot.endsNextDay === undefined ? false : slot.endsNextDay as boolean,
+      endsNextDay: slot.endsNextDay === true,
     }
   })
-  if (slots.some((slot) => slot === null)) return null
+  if (slots.some((slot) => slot === null) || errors.length > typeErrorsBefore) return null
 
   return {
     scheduleType,
@@ -242,7 +320,7 @@ export function parseEventoInput(raw: unknown, { makeKey }: ParseOptions): Parse
   const errors = unknownKeys(raw, TOP_LEVEL_KEYS)
   const seoWarnings: string[] = []
 
-  const title = nonEmptyString(raw.title)
+  const title = nonEmptyString(raw.title)?.replace(/\s+/g, ' ') ?? null
   if (!title) errors.push('Falta "title".')
 
   let slug = title ? slugify(title) : ''
@@ -291,7 +369,7 @@ export function parseEventoInput(raw: unknown, { makeKey }: ParseOptions): Parse
     errors.push(...scheduleErrors)
     if (schedule && !scheduleErrors.length) {
       const verdict = validateEventSchedule(schedule)
-      if (verdict !== true) errors.push(`Horario inválido: ${verdict}`)
+      if (verdict !== true) errors.push(`Horario inválido: ${translateScheduleError(verdict)}`)
     }
   }
 
@@ -341,11 +419,14 @@ export type LugarMatch =
 /** Coincidencia exacta única = enlazar; coincidencias parciales o repetidas = preguntar; nada = texto libre. */
 export function findLugar(lugares: LugarOption[], name: string): LugarMatch {
   const target = normalizeName(name)
-  const exact = lugares.filter((lugar) => normalizeName(lugar.title) === target)
+  if (!target) return { status: 'missing' }
+  // Un título que queda vacío al normalizarlo no es un nombre: ni coincide ni "contiene" cualquier cosa.
+  const named = lugares.filter((lugar) => normalizeName(lugar.title))
+  const exact = named.filter((lugar) => normalizeName(lugar.title) === target)
   if (exact.length === 1) return { status: 'found', lugar: exact[0] }
   if (exact.length > 1) return { status: 'ambiguous', candidates: exact }
 
-  const partial = lugares.filter((lugar) => {
+  const partial = named.filter((lugar) => {
     const title = normalizeName(lugar.title)
     return title.includes(target) || target.includes(title)
   })
