@@ -51,7 +51,11 @@ interface Options {
   imageSizes?: [number, number]
   /** Si la conversión falsa deja la imagen tal cual (un .webp). */
   alreadyWebp?: boolean
+  /** Si la conversión falsa vuelve a codificar un .webp con metadatos (S33). */
+  reencodedWebp?: boolean
   convertError?: Error
+  /** Fallo al leer el archivo de imagen (S33). */
+  readError?: Error
   uploadError?: Error
   createError?: Error
   deleteError?: Error
@@ -80,17 +84,19 @@ function setup(options: Options = {}) {
     readFile: (file) => files.get(file) ?? '',
     readBytes: (file) => {
       calls.push('readBytes')
+      if (options.readError) throw options.readError
       return Buffer.from(files.get(file) ?? '')
     },
     convertImage: async (bytes, filename) => {
       conversions.push({ bytes: Buffer.from(bytes).toString(), filename })
       if (options.convertError) throw options.convertError
       const result: ConvertedImage = options.alreadyWebp
-        ? { bytes: Buffer.from(bytes), filename, converted: false, beforeBytes: bytes.length, afterBytes: bytes.length }
+        ? { bytes: Buffer.from(bytes), filename, converted: false, reason: 'unchanged', beforeBytes: bytes.length, afterBytes: bytes.length }
         : {
             bytes: Buffer.from(CONVERTED),
             filename: filename.replace(/\.[^.]+$/, '.webp'),
             converted: true,
+            reason: options.reencodedWebp ? 'metadata' : 'format',
             beforeBytes: options.imageSizes?.[0] ?? bytes.length,
             afterBytes: options.imageSizes?.[1] ?? CONVERTED.length,
           }
@@ -621,6 +627,54 @@ describe('conversión automática a WebP (S32)', () => {
     const dry = setup({ files, alreadyWebp: true })
     expect(await runEventoCli([JSON_FILE, '--dry-run'], dry.deps)).toBe(0)
     expect(dry.out.at(-1)).toBe('Imagen: 5 B (ya es WebP; se sube sin cambios)')
+  })
+
+  it('(b) un .webp con metadatos u orientación se vuelve a codificar y la prueba en seco dice "sin metadatos"', async () => {
+    const files = { ...conImagen('flyer.webp').files, [WEBP_FILE]: 'bytes' }
+    const dry = setup({ files, reencodedWebp: true, imageSizes: [3_670_016, 614_400] })
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], dry.deps)).toBe(0)
+    expect(dry.conversions).toEqual([{ bytes: 'bytes', filename: 'flyer.webp' }])
+    expect(dry.out.at(-1)).toBe('Imagen: 3.5 MB → 600 KB (WebP 80 %, sin metadatos)')
+    expect(dry.out).toHaveLength(3)
+    expect(dry.calls).toEqual(['readBytes', 'fetch', 'fetch'])
+    expect(dry.factories.write).toEqual([])
+    expect(dry.uploads).toEqual([])
+    expect(dry.err).toEqual([])
+
+    const real = setup({ files, reencodedWebp: true })
+    expect(await runEventoCli([JSON_FILE], real.deps)).toBe(0)
+    expect(real.uploads).toEqual([{ type: 'image', filename: 'flyer.webp', body: CONVERTED }])
+    expect(real.err).toEqual([])
+  })
+
+  it('(a) un .webp inválido sale con 1 y "La imagen WebP no es válida", sin escribir en Sanity', async () => {
+    const files = { ...conImagen('flyer.webp').files, [WEBP_FILE]: 'roto' }
+    for (const args of [[JSON_FILE], [JSON_FILE, '--dry-run']]) {
+      const t = setup({ files, convertError: new Error('Input buffer has corrupt header: webp: unable to parse image') })
+      expect(await runEventoCli(args, t.deps)).toBe(1)
+      expect(t.err).toEqual(['La imagen WebP no es válida: Input buffer has corrupt header: webp: unable to parse image'])
+      expect(t.out).toEqual([])
+      expect(t.calls).toEqual(['readBytes'])
+      expect(t.factories).toEqual({ read: [], write: [] })
+      expect(t.uploads).toEqual([])
+      expect(t.created).toEqual([])
+      expect(t.deleted).toEqual([])
+    }
+  })
+
+  it('(c) si falla la lectura del archivo sale con 1 y "No se pudo leer la imagen", sin convertir ni llamar a Sanity', async () => {
+    for (const args of [[JSON_FILE], [JSON_FILE, '--dry-run']]) {
+      const t = setup({ readError: new Error('EACCES: permission denied') })
+      expect(await runEventoCli(args, t.deps)).toBe(1)
+      expect(t.err).toEqual([`No se pudo leer la imagen ${FLYER}: EACCES: permission denied`])
+      expect(t.out).toEqual([])
+      expect(t.conversions).toEqual([])
+      expect(t.calls).toEqual(['readBytes'])
+      expect(t.factories).toEqual({ read: [], write: [] })
+      expect(t.uploads).toEqual([])
+      expect(t.created).toEqual([])
+      expect(t.deleted).toEqual([])
+    }
   })
 
   it('sin imagen no lee ni convierte nada y no muestra la línea Imagen', async () => {

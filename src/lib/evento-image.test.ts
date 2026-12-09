@@ -70,6 +70,66 @@ describe('convertToWebp (S32)', () => {
   it('bytes que no son una imagen lanzan un error', async () => {
     await expect(convertToWebp(Buffer.from('esto no es una imagen'), 'roto.jpg')).rejects.toThrow()
   })
+
+  it('un JPEG o PNG convertido informa reason: format', async () => {
+    const input = await noisyJpeg(32, 32)
+    expect((await convertToWebp(input, 'flyer.jpg')).reason).toBe('format')
+  })
+})
+
+describe('convertToWebp con .webp (S33)', () => {
+  const base = () => sharp({ create: { width: 40, height: 20, channels: 3, background: '#336699' } })
+
+  it('un .webp con EXIF se vuelve a codificar a WebP 80 sin exif ni xmp ni iptc', async () => {
+    const input = await base().webp().withMetadata({ exif: { IFD0: { Copyright: 'x' } } }).toBuffer()
+    expect((await sharp(input).metadata()).exif).toBeDefined()
+
+    const result = await convertToWebp(input, 'foto.webp')
+
+    expect(result.converted).toBe(true)
+    expect(result.reason).toBe('metadata')
+    expect(result.filename).toBe('foto.webp')
+    expect(result.beforeBytes).toBe(input.length)
+    expect(result.afterBytes).toBe(result.bytes.length)
+    expect(Buffer.compare(Buffer.from(result.bytes), input)).not.toBe(0)
+    const meta = await sharp(result.bytes).metadata()
+    expect(meta.format).toBe('webp')
+    expect(meta.exif).toBeUndefined()
+    expect(meta.xmp).toBeUndefined()
+    expect(meta.iptc).toBeUndefined()
+    expect([meta.width, meta.height]).toEqual([40, 20])
+  })
+
+  it('un .webp con orientación 6 se rota: intercambia ancho y alto y quita la orientación', async () => {
+    const input = await base().webp().withMetadata({ orientation: 6 }).toBuffer()
+    const before = await sharp(input).metadata()
+    expect(before.orientation).toBe(6)
+    expect([before.width, before.height]).toEqual([40, 20])
+
+    const result = await convertToWebp(input, 'giro.webp')
+
+    expect(result.converted).toBe(true)
+    expect(result.reason).toBe('metadata')
+    const meta = await sharp(result.bytes).metadata()
+    expect([meta.width, meta.height]).toEqual([20, 40])
+    expect(meta.orientation).toBeUndefined()
+    expect(meta.exif).toBeUndefined()
+  })
+
+  it('un .webp con orientación 1 y sin metadatos queda igual, byte por byte, con reason: unchanged', async () => {
+    const input = await base().webp().toBuffer()
+    const result = await convertToWebp(input, 'limpio.webp')
+    expect(result.converted).toBe(false)
+    expect(result.reason).toBe('unchanged')
+    expect(result.filename).toBe('limpio.webp')
+    expect(Buffer.compare(Buffer.from(result.bytes), input)).toBe(0)
+  })
+
+  it('bytes corruptos con extensión .webp lanzan un error', async () => {
+    await expect(convertToWebp(Buffer.from('esto no es un webp'), 'roto.webp')).rejects.toThrow()
+    const valid = await base().webp().toBuffer()
+    await expect(convertToWebp(valid.subarray(0, valid.length - 10), 'truncado.WEBP')).rejects.toThrow()
+  })
 })
 
 describe('formatBytes (S32)', () => {

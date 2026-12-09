@@ -153,10 +153,19 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
   // convertir se rechaza como entrada inválida. Los mismos bytes se hashean y se suben.
   let image: ConvertedImage | undefined
   if (imagePath) {
+    let bytes: Uint8Array
     try {
-      image = await deps.convertImage(deps.readBytes(imagePath), path.basename(imagePath))
+      bytes = deps.readBytes(imagePath)
     } catch (error) {
-      throw new CliError(`No se pudo convertir la imagen a WebP: ${error instanceof Error ? error.message : String(error)}`, EXIT.INVALID)
+      throw new CliError(`No se pudo leer la imagen ${imagePath}: ${errorMessage(error)}`, EXIT.INVALID)
+    }
+    const filename = path.basename(imagePath)
+    try {
+      image = await deps.convertImage(bytes, filename)
+    } catch (error) {
+      // Un .webp siempre se decodifica (S33): si falla, el archivo no es un WebP válido.
+      const prefix = path.extname(filename).toLowerCase() === '.webp' ? 'La imagen WebP no es válida' : 'No se pudo convertir la imagen a WebP'
+      throw new CliError(`${prefix}: ${errorMessage(error)}`, EXIT.INVALID)
     }
   }
 
@@ -253,9 +262,13 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
 
 /** Línea de la prueba en seco con lo que se subiría. */
 function describeImage(image: ConvertedImage): string {
-  return image.converted
-    ? `Imagen: ${formatBytes(image.beforeBytes)} → ${formatBytes(image.afterBytes)} (WebP 80 %)`
-    : `Imagen: ${formatBytes(image.beforeBytes)} (ya es WebP; se sube sin cambios)`
+  if (!image.converted) return `Imagen: ${formatBytes(image.beforeBytes)} (ya es WebP; se sube sin cambios)`
+  const quality = image.reason === 'metadata' ? 'WebP 80 %, sin metadatos' : 'WebP 80 %'
+  return `Imagen: ${formatBytes(image.beforeBytes)} → ${formatBytes(image.afterBytes)} (${quality})`
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 /**
