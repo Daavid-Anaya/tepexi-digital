@@ -71,6 +71,7 @@ Copiá `.env.example` a `.env.local` para desarrollo. Variables usadas por runti
 | `NEXT_PUBLIC_SANITY_DATASET` | Sí | Dataset de Sanity |
 | `SANITY_API_READ_TOKEN` | Según flujo | Lectura server-side / draft data |
 | `SANITY_API_BROWSER_TOKEN` | Según flujo | Draft mode browser-safe token |
+| `SANITY_API_WRITE_TOKEN` | Solo local | Crear eventos como borrador con `pnpm evento:create`. Token con rol Editor, solo en `.env.local`; nunca en Vercel |
 | `SANITY_DRAFT_SECRET` | Sí | Habilitar `/api/draft-mode/enable` |
 | `SANITY_REVALIDATE_SECRET` | Sí | Validar webhook de Sanity hacia `/api/revalidate` |
 | `RESEND_API_KEY` | Sí | Envío del formulario de contacto |
@@ -127,6 +128,20 @@ src/
 | `evento` | Agenda de eventos con fecha y lugar |
 | `categoria` | Taxonomía transversal del contenido |
 | `settings` | Singleton de SEO, branding y contacto |
+
+### Carga asistida de eventos
+
+`scripts/create-evento.mts` crea un evento **como borrador** a partir de un JSON; se publica desde el Studio. Valida el horario con la misma regla que el Studio, rechaza duplicados (mismo slug, o mismo título el mismo día), enlaza el lugar si existe en el directorio y sube la imagen.
+
+```bash
+pnpm evento:create --list-lugares          # nombres exactos de los lugares
+pnpm evento:create evento.json --dry-run   # valida sin escribir
+pnpm evento:create evento.json             # crea el borrador e imprime el enlace al Studio
+```
+
+El formato del JSON y el flujo para armarlo desde un flyer o un post están en la skill del proyecto `.agents/skills/tepexi-evento/SKILL.md`: pedile al agente "subí este evento" y adjuntá el material.
+
+Antes del primer uso, creá el token de escritura: en [sanity.io/manage](https://www.sanity.io/manage), entrá al proyecto, abrí **API → Tokens → Add API token**, elegí el permiso **Editor** y guardalo como `SANITY_API_WRITE_TOKEN` en `.env.local`.
 
 ---
 

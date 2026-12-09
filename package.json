@@ -13,7 +13,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit --incremental false",
-    "audit:prod": "pnpm audit --prod --audit-level high"
+    "audit:prod": "pnpm audit --prod --audit-level high",
+    "evento:create": "node scripts/create-evento.mts"
   },
   "dependencies": {
     "@portabletext/react": "^6.2.0",
