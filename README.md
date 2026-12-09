@@ -143,7 +143,7 @@ Códigos de salida: `0` = listo; `1` = el evento no pasa la validación, está d
 
 > No corras dos cargas a la vez: el control de duplicados no es atómico y dos corridas simultáneas pueden crear el mismo evento dos veces.
 
-El formato del JSON y el flujo para armarlo desde un flyer o un post están en la skill del proyecto `.agents/skills/tepexi-evento/SKILL.md`: pedile al agente "subí este evento" y adjuntá el material.
+El flujo para armarlo desde un flyer o un post está en la skill del proyecto `.agents/skills/tepexi-evento/SKILL.md`, y el formato del JSON en `.agents/skills/tepexi-evento/references/contrato.md`: pedile al agente "subí este evento" y adjuntá el material.
 
 Antes del primer uso, creá el token de escritura: en [sanity.io/manage](https://www.sanity.io/manage), entrá al proyecto, abrí **API → Tokens → Add API token**, elegí el permiso **Editor** y guardalo como `SANITY_API_WRITE_TOKEN` en `.env.local`.
 
