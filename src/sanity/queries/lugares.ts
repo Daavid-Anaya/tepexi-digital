@@ -1,6 +1,5 @@
 import { defineQuery } from 'next-sanity'
-import { OG_IMAGE_SUFFIX } from './og-image'
-import { HOME_PREVIEW_LIMITS } from '@/lib/constants'
+import { HOME_PREVIEW_LIMITS, OG_IMAGE_SUFFIX } from '@/lib/constants'
 
 // F-06: imageUrl usa parámetros del CDN de Sanity para no servir originales sin procesar (2000–6000 px).
 // Miniaturas de tarjeta → 600×400 px, calidad 75.
