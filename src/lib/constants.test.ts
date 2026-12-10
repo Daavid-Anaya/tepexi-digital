@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OG_IMAGE_HEIGHT, OG_IMAGE_SUFFIX, OG_IMAGE_WIDTH } from './og-image'
+import { OG_IMAGE_HEIGHT, OG_IMAGE_SUFFIX, OG_IMAGE_WIDTH } from './constants'
 
 describe('recorte de la imagen Open Graph (S8)', () => {
   it('exporta las medidas 1200 × 630', () => {

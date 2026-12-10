@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import { SITE_URL } from '@/lib/constants'
-import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from '@/sanity/queries/og-image'
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, SITE_URL } from '@/lib/constants'
 
 interface SlugEntityForMeta {
   ogImageAlt?: string | null

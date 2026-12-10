@@ -1,5 +1,5 @@
 import { defineQuery } from 'next-sanity'
-import { OG_IMAGE_SUFFIX } from './og-image'
+import { OG_IMAGE_SUFFIX } from '@/lib/constants'
 
 // F-06: imageUrl usa parámetros del CDN de Sanity — miniaturas de tarjeta de 600×400 px, calidad 75.
 export const featuredEventosQuery = defineQuery(`*[_type == "evento" && isFeatured == true] | order(date asc) {

@@ -1,5 +1,5 @@
 import { defineQuery } from 'next-sanity'
-import { OG_IMAGE_SUFFIX } from './og-image'
+import { OG_IMAGE_SUFFIX } from '@/lib/constants'
 
 export const settingsQuery = defineQuery(`*[_type == "settings"][0] {
   siteName,
