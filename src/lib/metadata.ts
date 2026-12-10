@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { SITE_URL } from '@/lib/constants'
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from '@/sanity/queries/og-image'
 
 interface SlugEntityForMeta {
   ogImageAlt?: string | null
@@ -97,7 +98,7 @@ export function buildSlugMetadata(
       description,
       url: absoluteUrl,
       ...(image && {
-        images: [{ url: image.url, width: 1200, height: 630, alt: image.alt }],
+        images: [{ url: image.url, width: OG_IMAGE_WIDTH, height: OG_IMAGE_HEIGHT, alt: image.alt }],
       }),
     },
     twitter: {
