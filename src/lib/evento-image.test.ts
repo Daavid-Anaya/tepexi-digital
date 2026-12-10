@@ -143,3 +143,138 @@ describe('formatBytes (S32)', () => {
     expect(formatBytes(3_670_016)).toBe('3.5 MB')
   })
 })
+
+/** WebP animado de `delay.length` cuadros de 20×10 (el rojo de cada cuadro es 60 × índice), generado en memoria. */
+async function animatedWebp(options: { delay?: number[]; loop?: number; exif?: boolean; orientation?: number } = {}) {
+  const { delay = [100, 200, 300], loop = 2 } = options
+  const width = 20
+  const height = 10
+  const frames = await Promise.all(
+    delay.map((_, index) => sharp({ create: { width, height, channels: 3, background: { r: index * 60, g: 50, b: 50 } } }).raw().toBuffer()),
+  )
+  const pipeline = sharp(Buffer.concat(frames), { raw: { width, height: height * delay.length, channels: 3, pageHeight: height } }).webp({ delay, loop })
+  const metadata = {
+    ...(options.exif ? { exif: { IFD0: { Copyright: 'x' } } } : {}),
+    ...(options.orientation ? { orientation: options.orientation } : {}),
+  }
+  // `withMetadata({})` ya añade un EXIF mínimo: sin metadatos se omite la llamada para que el WebP quede limpio.
+  return (Object.keys(metadata).length > 0 ? pipeline.withMetadata(metadata) : pipeline).toBuffer()
+}
+
+/** Rojo del primer píxel de cada cuadro de un WebP animado. */
+async function frameReds(webp: Uint8Array, pages: number) {
+  const reds: number[] = []
+  for (let page = 0; page < pages; page++) reds.push((await sharp(webp, { page }).raw().toBuffer())[0])
+  return reds
+}
+
+describe('convertToWebp con WebP animado (S2)', () => {
+  it('con EXIF conserva cuadros, tiempos y repeticiones, y pierde el exif', async () => {
+    const input = await animatedWebp({ exif: true })
+    const before = await sharp(input).metadata()
+    expect(before.exif).toBeDefined()
+    expect(before.pages).toBe(3)
+
+    const result = await convertToWebp(input, 'baile.webp')
+
+    expect(result.converted).toBe(true)
+    expect(result.reason).toBe('metadata')
+    expect(result.filename).toBe('baile.webp')
+    expect(result.afterBytes).toBe(result.bytes.length)
+    const meta = await sharp(result.bytes).metadata()
+    expect(meta.format).toBe('webp')
+    expect(meta.pages).toBe(3)
+    expect(meta.delay).toEqual([100, 200, 300])
+    expect(meta.loop).toBe(2)
+    expect([meta.width, meta.height]).toEqual([20, 10])
+    expect(meta.exif).toBeUndefined()
+    expect(meta.xmp).toBeUndefined()
+    expect(meta.iptc).toBeUndefined()
+    const reds = await frameReds(result.bytes, 3)
+    reds.forEach((red, index) => expect(Math.abs(red - index * 60)).toBeLessThanOrEqual(8))
+  })
+
+  it('con orientación 6 sharp no puede rotar un animado, así que se rota cuadro por cuadro sin perder ninguno', async () => {
+    const input = await animatedWebp({ orientation: 6, loop: 0 })
+    // Es la razón del rodeo: `rotate()` sobre una imagen de varias páginas falla en sharp.
+    await expect(sharp(input, { animated: true }).rotate().webp().toBuffer()).rejects.toThrow(/multi-page/)
+
+    const result = await convertToWebp(input, 'giro.webp')
+
+    expect(result.converted).toBe(true)
+    expect(result.reason).toBe('metadata')
+    const meta = await sharp(result.bytes).metadata()
+    expect(meta.pages).toBe(3)
+    expect(meta.delay).toEqual([100, 200, 300])
+    expect(meta.loop).toBe(0)
+    expect([meta.width, meta.height]).toEqual([10, 20])
+    expect(meta.orientation).toBeUndefined()
+    const reds = await frameReds(result.bytes, 3)
+    reds.forEach((red, index) => expect(Math.abs(red - index * 60)).toBeLessThanOrEqual(8))
+  })
+
+  it('un animado limpio queda igual, byte por byte, con reason: unchanged', async () => {
+    const input = await animatedWebp()
+    const result = await convertToWebp(input, 'limpio.webp')
+    expect(result.converted).toBe(false)
+    expect(result.reason).toBe('unchanged')
+    expect(result.filename).toBe('limpio.webp')
+    expect(Buffer.compare(Buffer.from(result.bytes), input)).toBe(0)
+  })
+
+  it('un animado limpio y truncado lanza un error', async () => {
+    const input = await animatedWebp()
+    await expect(convertToWebp(input.subarray(0, input.length - 12), 'truncado.webp')).rejects.toThrow()
+  })
+})
+
+describe('convertToWebp decide por el contenido, no por la extensión (S1)', () => {
+  it('un PNG con extensión .webp se convierte a WebP con reason: format', async () => {
+    const input = await sharp({ create: { width: 32, height: 16, channels: 4, background: { r: 200, g: 30, b: 30, alpha: 0.5 } } })
+      .png()
+      .toBuffer()
+
+    const result = await convertToWebp(input, 'logo.webp')
+
+    expect(result.converted).toBe(true)
+    expect(result.reason).toBe('format')
+    expect(result.filename).toBe('logo.webp')
+    expect(result.beforeBytes).toBe(input.length)
+    expect(result.afterBytes).toBe(result.bytes.length)
+    expect(Buffer.compare(Buffer.from(result.bytes), input)).not.toBe(0)
+    const meta = await sharp(result.bytes).metadata()
+    expect(meta.format).toBe('webp')
+    expect(meta.hasAlpha).toBe(true)
+    expect([meta.width, meta.height]).toEqual([32, 16])
+  })
+
+  it('un JPEG con extensión .WEBP y EXIF se convierte, queda en .webp y pierde el exif', async () => {
+    const input = await sharp({ create: { width: 40, height: 20, channels: 3, background: '#336699' } })
+      .jpeg()
+      .withMetadata({ exif: { IFD0: { Copyright: 'x' } } })
+      .toBuffer()
+    expect((await sharp(input).metadata()).exif).toBeDefined()
+
+    const result = await convertToWebp(input, 'foto.WEBP')
+
+    expect(result.converted).toBe(true)
+    expect(result.reason).toBe('format')
+    expect(result.filename).toBe('foto.webp')
+    const meta = await sharp(result.bytes).metadata()
+    expect(meta.format).toBe('webp')
+    expect(meta.exif).toBeUndefined()
+  })
+
+  it('un JPEG con extensión .webp y orientación 6 se gira como cualquier JPEG', async () => {
+    const result = await convertToWebp(await noisyJpeg(200, 100, 6), 'foto.webp')
+    expect(result.reason).toBe('format')
+    const meta = await sharp(result.bytes).metadata()
+    expect([meta.width, meta.height]).toEqual([100, 200])
+  })
+
+  it('un contenido ilegible con extensión .webp sigue lanzando un error', async () => {
+    await expect(convertToWebp(Buffer.from('esto no es una imagen'), 'roto.webp')).rejects.toThrow()
+    const png = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#336699' } }).png().toBuffer()
+    await expect(convertToWebp(png.subarray(0, 30), 'truncado.webp')).rejects.toThrow()
+  })
+})

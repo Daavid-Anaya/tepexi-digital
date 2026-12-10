@@ -4,7 +4,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { runEventoCli, type CliDeps } from './evento-cli'
-import type { ConvertedImage } from './evento-image'
+import sharp from 'sharp'
+import { convertToWebp, type ConvertedImage } from './evento-image'
 
 const USAGE = [
   'Uso:',
@@ -683,6 +684,79 @@ describe('conversión automática a WebP (S32)', () => {
     expect(t.calls).toEqual(['fetch', 'fetch'])
     expect(t.conversions).toEqual([])
     expect(t.out).toHaveLength(2)
+  })
+})
+
+describe('un .webp se decide por su contenido, con la conversión real (S1)', () => {
+  const WEBP_FILE = path.resolve('/carga/flyer.webp')
+  const files = {
+    [JSON_FILE]: JSON.stringify({ ...validEvento, image: { path: 'flyer.webp', alt: 'Bailarines con máscaras de tecuán' } }),
+    [WEBP_FILE]: 'placeholder',
+  }
+  /** CLI con la conversión real de sharp y `content` como bytes del archivo `flyer.webp`. */
+  const withRealConversion = (content: Buffer) => {
+    const t = setup({ files })
+    t.deps.convertImage = convertToWebp
+    t.deps.readBytes = (file) => {
+      t.calls.push('readBytes')
+      if (file !== WEBP_FILE) throw new Error(`archivo inesperado: ${file}`)
+      return content
+    }
+    return t
+  }
+  const png = () => sharp({ create: { width: 32, height: 32, channels: 3, background: '#336699' } }).png().toBuffer()
+  const jpegWithExif = () =>
+    sharp({ create: { width: 32, height: 32, channels: 3, background: '#336699' } })
+      .jpeg()
+      .withMetadata({ exif: { IFD0: { Copyright: 'x' } } })
+      .toBuffer()
+
+  it('un PNG con extensión .webp se convierte: la prueba en seco muestra la línea normal, sin escribir, y sale con 0', async () => {
+    const dry = withRealConversion(await png())
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], dry.deps)).toBe(0)
+    expect(dry.out.at(-1)).toMatch(/^Imagen: \d+ B → \d+ B \(WebP 80 %\)$/)
+    expect(dry.out).toHaveLength(3)
+    expect(dry.factories.write).toEqual([])
+    expect(dry.uploads).toEqual([])
+    expect(dry.err).toEqual([])
+
+    const real = withRealConversion(await png())
+    expect(await runEventoCli([JSON_FILE], real.deps)).toBe(0)
+    expect(real.uploads).toHaveLength(1)
+    expect(real.uploads[0].filename).toBe('flyer.webp')
+    expect(real.uploads[0].body.startsWith('RIFF')).toBe(true)
+    expect(real.uploads[0].body.slice(8, 12)).toBe('WEBP')
+    expect(real.err).toEqual([])
+  })
+
+  it('un JPEG con EXIF y extensión .webp se convierte como un JPEG: línea normal, sin "sin metadatos"', async () => {
+    const dry = withRealConversion(await jpegWithExif())
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], dry.deps)).toBe(0)
+    expect(dry.out.at(-1)).toMatch(/^Imagen: \d+ B → \d+ B \(WebP 80 %\)$/)
+    expect(dry.err).toEqual([])
+  })
+
+  it('un contenido ilegible con extensión .webp sale con 1 y "La imagen WebP no es válida", sin llamar a Sanity', async () => {
+    for (const args of [[JSON_FILE], [JSON_FILE, '--dry-run']]) {
+      const t = withRealConversion(Buffer.from('esto no es una imagen'))
+      expect(await runEventoCli(args, t.deps)).toBe(1)
+      expect(t.err).toHaveLength(1)
+      expect(t.err[0]).toMatch(/^La imagen WebP no es válida: /)
+      expect(t.out).toEqual([])
+      expect(t.calls).toEqual(['readBytes'])
+      expect(t.factories).toEqual({ read: [], write: [] })
+      expect(t.uploads).toEqual([])
+    }
+  })
+
+  it('un contenido ilegible con otra extensión conserva "No se pudo convertir la imagen a WebP"', async () => {
+    const t = setup()
+    t.deps.convertImage = convertToWebp
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], t.deps)).toBe(1)
+    expect(t.err).toHaveLength(1)
+    expect(t.err[0]).toMatch(/^No se pudo convertir la imagen a WebP: /)
+    expect(t.out).toEqual([])
+    expect(t.factories).toEqual({ read: [], write: [] })
   })
 })
 
