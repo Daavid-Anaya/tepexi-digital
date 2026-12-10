@@ -2,9 +2,9 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Readable } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { runEventoCli, type CliDeps } from './evento-cli'
+import type { ConvertedImage } from './evento-image'
 
 const USAGE = [
   'Uso:',
@@ -19,6 +19,8 @@ const ENV = {
   SANITY_API_WRITE_TOKEN: 'write-token-456',
 }
 
+/** Lo que devuelve la conversión falsa: los bytes que se hashean y se suben. */
+const CONVERTED = 'webp-bytes'
 const JSON_FILE = path.resolve('/carga/evento.json')
 const FLYER = path.resolve('/carga/flyer.jpg')
 
@@ -45,6 +47,15 @@ interface Options {
   referencedBy?: number
   /** Fallo solo al comprobar la limpieza (borrador o referencias), no en las lecturas previas. */
   cleanupCheckError?: Error
+  /** Tamaños que informa la conversión falsa (antes, después); por defecto, los reales de los bytes. */
+  imageSizes?: [number, number]
+  /** Si la conversión falsa deja la imagen tal cual (un .webp). */
+  alreadyWebp?: boolean
+  /** Si la conversión falsa vuelve a codificar un .webp con metadatos (S33). */
+  reencodedWebp?: boolean
+  convertError?: Error
+  /** Fallo al leer el archivo de imagen (S33). */
+  readError?: Error
   uploadError?: Error
   createError?: Error
   deleteError?: Error
@@ -55,7 +66,8 @@ function setup(options: Options = {}) {
   const queries: string[] = []
   const fetches: { query: string; params: Record<string, unknown> | undefined }[] = []
   const factories = { read: [] as unknown[], write: [] as unknown[] }
-  const uploads: { type: string; filename: string | undefined }[] = []
+  const uploads: { type: string; filename: string | undefined; body: string }[] = []
+  const conversions: { bytes: string; filename: string }[] = []
   const created: Record<string, unknown>[] = []
   const deleted: string[] = []
   const out: string[] = []
@@ -70,10 +82,25 @@ function setup(options: Options = {}) {
     stderr: (line) => err.push(line),
     fileExists: (file) => files.has(file),
     readFile: (file) => files.get(file) ?? '',
-    openImage: () => Readable.from([]),
     readBytes: (file) => {
       calls.push('readBytes')
+      if (options.readError) throw options.readError
       return Buffer.from(files.get(file) ?? '')
+    },
+    convertImage: async (bytes, filename) => {
+      conversions.push({ bytes: Buffer.from(bytes).toString(), filename })
+      if (options.convertError) throw options.convertError
+      const result: ConvertedImage = options.alreadyWebp
+        ? { bytes: Buffer.from(bytes), filename, converted: false, reason: 'unchanged', beforeBytes: bytes.length, afterBytes: bytes.length }
+        : {
+            bytes: Buffer.from(CONVERTED),
+            filename: filename.replace(/\.[^.]+$/, '.webp'),
+            converted: true,
+            reason: options.reencodedWebp ? 'metadata' : 'format',
+            beforeBytes: options.imageSizes?.[0] ?? bytes.length,
+            afterBytes: options.imageSizes?.[1] ?? CONVERTED.length,
+          }
+      return result
     },
     makeKey: () => `k${++keys}`,
     makeId: () => 'uuid-1',
@@ -102,9 +129,9 @@ function setup(options: Options = {}) {
       factories.write.push(config)
       return {
         assets: {
-          upload: async (type, _body, uploadOptions) => {
+          upload: async (type, body, uploadOptions) => {
             calls.push('upload')
-            uploads.push({ type, filename: uploadOptions?.filename })
+            uploads.push({ type, filename: uploadOptions?.filename, body: body.toString() })
             if (options.uploadError) throw options.uploadError
             return { _id: 'image-abc-1x1-jpg' }
           },
@@ -124,7 +151,7 @@ function setup(options: Options = {}) {
       }
     },
   }
-  return { deps, calls, queries, fetches, factories, uploads, created, deleted, out, err }
+  return { deps, calls, queries, fetches, factories, uploads, conversions, created, deleted, out, err }
 }
 
 describe('uso incorrecto', () => {
@@ -254,14 +281,14 @@ describe('--dry-run (S6)', () => {
   it('valida y muestra el borrador sin subir ni crear nada', async () => {
     const t = setup()
     expect(await runEventoCli([JSON_FILE, '--dry-run'], t.deps)).toBe(0)
-    expect(t.calls).toEqual(['fetch', 'fetch'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch'])
     expect(t.factories.write).toEqual([])
     expect(t.factories.read).toEqual([{ projectId: 'proj', dataset: 'prod', token: 'read-token-123', perspective: 'raw' }])
     expect(t.uploads).toEqual([])
     expect(t.created).toEqual([])
     expect(t.deleted).toEqual([])
     expect(t.err).toEqual([])
-    expect(t.out).toHaveLength(2)
+    expect(t.out).toHaveLength(3)
     expect(t.out[0]).toBe('Prueba en seco: el evento es válido y no se escribió nada.')
     expect(JSON.parse(t.out[1])).toMatchObject({
       _id: 'drafts.uuid-1',
@@ -314,9 +341,9 @@ describe('creación real (S5, S17)', () => {
   it('sube la imagen y después crea el borrador drafts.<uuid>', async () => {
     const t = setup({ env: { ...ENV, NEXT_PUBLIC_SITE_URL: 'https://ejemplo.mx' } })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch', 'fetch', 'upload', 'create'])
     expect(t.factories.write).toEqual([{ projectId: 'proj', dataset: 'prod', token: 'write-token-456' }])
-    expect(t.uploads).toEqual([{ type: 'image', filename: 'flyer.jpg' }])
+    expect(t.uploads).toEqual([{ type: 'image', filename: 'flyer.webp', body: CONVERTED }])
     expect(t.created).toHaveLength(1)
     expect(t.created[0]).toMatchObject({
       _id: 'drafts.uuid-1',
@@ -351,7 +378,7 @@ describe('creación real (S5, S17)', () => {
   })
 })
 
-const SHA1_OF_FLYER = createHash('sha1').update('bytes').digest('hex')
+const SHA1_OF_FLYER = createHash('sha1').update(CONVERTED).digest('hex')
 const ASSET_ID = 'image-abc-1x1-jpg'
 const ASSET_LOOKUP = {
   query: '*[_type == "sanity.imageAsset" && sha1hash == $sha1][0]._id',
@@ -364,13 +391,13 @@ describe('fallos al escribir (S24)', () => {
     const t = setup()
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
     expect(t.fetches.filter((f) => f.query.includes('sanity.imageAsset'))).toEqual([ASSET_LOOKUP])
-    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch', 'fetch', 'upload', 'create'])
   })
 
   it('(a) si la imagen ya existía antes, nunca la borra: ni siquiera comprueba referencias', async () => {
     const t = setup({ createError: new Error('boom'), existingAssetId: ASSET_ID })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch', 'fetch', 'upload', 'create'])
     expect(t.deleted).toEqual([])
     expect(t.err).toEqual([`La imagen (${ASSET_ID}) ya existía en Sanity; no se borró.`, 'Error de Sanity: boom'])
     expect(t.out).toEqual([])
@@ -379,7 +406,7 @@ describe('fallos al escribir (S24)', () => {
   it('(b) si el borrador sí se creó, no borra nada, avisa con el enlace y sale con 0', async () => {
     const t = setup({ createError: new Error('timeout'), draftExists: true })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create', 'fetch'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch', 'fetch', 'upload', 'create', 'fetch'])
     expect(t.fetches.at(-1)).toEqual({ query: '*[_id == $id][0]._id', params: { id: 'drafts.uuid-1' } })
     expect(t.deleted).toEqual([])
     expect(t.err).toEqual(['La creación devolvió un error, pero el borrador sí se creó.'])
@@ -389,7 +416,7 @@ describe('fallos al escribir (S24)', () => {
   it('(c) si otro documento usa la imagen, no la borra y sale con 2', async () => {
     const t = setup({ createError: new Error('boom'), referencedBy: 1 })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create', 'fetch', 'fetch'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch', 'fetch', 'upload', 'create', 'fetch', 'fetch'])
     expect(t.fetches.at(-1)).toEqual({ query: 'count(*[references($assetId)])', params: { assetId: ASSET_ID } })
     expect(t.deleted).toEqual([])
     expect(t.err).toEqual([`La imagen (${ASSET_ID}) la usa otro documento; no se borró.`, 'Error de Sanity: boom'])
@@ -399,7 +426,7 @@ describe('fallos al escribir (S24)', () => {
   it('(d) si la imagen es nueva y nadie la usa, la borra y lo dice', async () => {
     const t = setup({ createError: new Error('boom') })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create', 'fetch', 'fetch', 'delete'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch', 'fetch', 'upload', 'create', 'fetch', 'fetch', 'delete'])
     expect(t.deleted).toEqual([ASSET_ID])
     expect(t.err).toEqual([`La imagen subida (${ASSET_ID}) se borró.`, 'Error de Sanity: boom'])
     expect(t.out).toEqual([])
@@ -408,7 +435,7 @@ describe('fallos al escribir (S24)', () => {
   it('(d) si el borrado falla, dice que la imagen quedó sin usar en Sanity', async () => {
     const t = setup({ createError: new Error('boom'), deleteError: new Error('sin permiso') })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload', 'create', 'fetch', 'fetch', 'delete'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch', 'fetch', 'upload', 'create', 'fetch', 'fetch', 'delete'])
     expect(t.deleted).toEqual([ASSET_ID])
     expect(t.err).toEqual([
       `No se pudo borrar la imagen subida (${ASSET_ID}); quedó sin usar en Sanity.`,
@@ -439,14 +466,14 @@ describe('fallos al escribir (S24)', () => {
   it('si falla la subida, no crea ni borra nada', async () => {
     const t = setup({ uploadError: new Error('subida rota') })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
-    expect(t.calls).toEqual(['fetch', 'fetch', 'readBytes', 'fetch', 'upload'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch', 'fetch', 'upload'])
     expect(t.err).toEqual(['Error de Sanity: subida rota'])
   })
 
-  it('--dry-run no calcula el SHA-1 ni busca la imagen', async () => {
+  it('--dry-run no busca la imagen por SHA-1 ni sube nada', async () => {
     const t = setup()
     expect(await runEventoCli([JSON_FILE, '--dry-run'], t.deps)).toBe(0)
-    expect(t.calls).toEqual(['fetch', 'fetch'])
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch'])
   })
 })
 
@@ -467,7 +494,7 @@ describe('descripción en Markdown e imagen para redes (S27, S28)', () => {
   it('la creación real escribe seo.ogImage con el mismo asset y una sola subida', async () => {
     const t = setup()
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
-    expect(t.uploads).toEqual([{ type: 'image', filename: 'flyer.jpg' }])
+    expect(t.uploads).toEqual([{ type: 'image', filename: 'flyer.webp', body: CONVERTED }])
     expect(t.created[0].seo).toEqual({
       ogImage: { _type: 'image', asset: { _type: 'reference', _ref: ASSET_ID }, alt: 'Bailarines con máscaras de tecuán' },
     })
@@ -530,6 +557,132 @@ describe('descripción en Markdown e imagen para redes (S27, S28)', () => {
     expect(t.uploads).toHaveLength(1)
     expect(t.deleted).toEqual([])
     expect(t.err).toEqual(['La creación devolvió un error, pero el borrador sí se creó.'])
+  })
+})
+
+describe('conversión automática a WebP (S32)', () => {
+  const WEBP_FILE = path.resolve('/carga/flyer.webp')
+  const conImagen = (image: string) => ({
+    files: {
+      [JSON_FILE]: JSON.stringify({ ...validEvento, image: { path: image, alt: 'Bailarines con máscaras de tecuán' } }),
+    },
+  })
+
+  it('la prueba en seco convierte, muestra antes → después y no escribe nada', async () => {
+    const t = setup({ imageSizes: [3_670_016, 614_400] })
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], t.deps)).toBe(0)
+    expect(t.conversions).toEqual([{ bytes: 'bytes', filename: 'flyer.jpg' }])
+    expect(t.out.at(-1)).toBe('Imagen: 3.5 MB → 600 KB (WebP 80 %)')
+    expect(t.out).toHaveLength(3)
+    expect(JSON.parse(t.out[1])._id).toBe('drafts.uuid-1')
+    expect(t.calls).toEqual(['readBytes', 'fetch', 'fetch'])
+    expect(t.factories.write).toEqual([])
+    expect(t.uploads).toEqual([])
+    expect(t.err).toEqual([])
+  })
+
+  it('la subida recibe los bytes convertidos con extensión .webp, y el archivo se lee una sola vez', async () => {
+    const t = setup()
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
+    expect(t.calls.filter((call) => call === 'readBytes')).toHaveLength(1)
+    expect(t.conversions).toEqual([{ bytes: 'bytes', filename: 'flyer.jpg' }])
+    expect(t.uploads).toEqual([{ type: 'image', filename: 'flyer.webp', body: CONVERTED }])
+    expect(t.out).toEqual([
+      'Borrador creado: Noche de Tecuanes (drafts.uuid-1)',
+      STUDIO_LINK,
+    ])
+  })
+
+  it('la búsqueda por SHA-1 usa los bytes convertidos, no los del archivo original', async () => {
+    const t = setup()
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(0)
+    const lookups = t.fetches.filter((f) => f.query.includes('sanity.imageAsset'))
+    expect(lookups).toEqual([{ query: ASSET_LOOKUP.query, params: { sha1: createHash('sha1').update(CONVERTED).digest('hex') } }])
+    expect(lookups[0].params?.sha1).not.toBe(createHash('sha1').update('bytes').digest('hex'))
+  })
+
+  it('si la conversión falla sale con 1 con el mensaje exacto y no llama a Sanity', async () => {
+    for (const args of [[JSON_FILE], [JSON_FILE, '--dry-run']]) {
+      const t = setup({ convertError: new Error('Input buffer contains unsupported image format') })
+      expect(await runEventoCli(args, t.deps)).toBe(1)
+      expect(t.err).toEqual(['No se pudo convertir la imagen a WebP: Input buffer contains unsupported image format'])
+      expect(t.out).toEqual([])
+      expect(t.calls).toEqual(['readBytes'])
+      expect(t.factories).toEqual({ read: [], write: [] })
+      expect(t.uploads).toEqual([])
+      expect(t.created).toEqual([])
+      expect(t.deleted).toEqual([])
+    }
+  })
+
+  it('una imagen .webp se sube tal cual y la prueba en seco lo dice', async () => {
+    const files = { ...conImagen('flyer.webp').files, [WEBP_FILE]: 'bytes' }
+    const real = setup({ files, alreadyWebp: true })
+    expect(await runEventoCli([JSON_FILE], real.deps)).toBe(0)
+    expect(real.uploads).toEqual([{ type: 'image', filename: 'flyer.webp', body: 'bytes' }])
+    expect(real.fetches.filter((f) => f.query.includes('sanity.imageAsset'))[0].params).toEqual({
+      sha1: createHash('sha1').update('bytes').digest('hex'),
+    })
+
+    const dry = setup({ files, alreadyWebp: true })
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], dry.deps)).toBe(0)
+    expect(dry.out.at(-1)).toBe('Imagen: 5 B (ya es WebP; se sube sin cambios)')
+  })
+
+  it('(b) un .webp con metadatos u orientación se vuelve a codificar y la prueba en seco dice "sin metadatos"', async () => {
+    const files = { ...conImagen('flyer.webp').files, [WEBP_FILE]: 'bytes' }
+    const dry = setup({ files, reencodedWebp: true, imageSizes: [3_670_016, 614_400] })
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], dry.deps)).toBe(0)
+    expect(dry.conversions).toEqual([{ bytes: 'bytes', filename: 'flyer.webp' }])
+    expect(dry.out.at(-1)).toBe('Imagen: 3.5 MB → 600 KB (WebP 80 %, sin metadatos)')
+    expect(dry.out).toHaveLength(3)
+    expect(dry.calls).toEqual(['readBytes', 'fetch', 'fetch'])
+    expect(dry.factories.write).toEqual([])
+    expect(dry.uploads).toEqual([])
+    expect(dry.err).toEqual([])
+
+    const real = setup({ files, reencodedWebp: true })
+    expect(await runEventoCli([JSON_FILE], real.deps)).toBe(0)
+    expect(real.uploads).toEqual([{ type: 'image', filename: 'flyer.webp', body: CONVERTED }])
+    expect(real.err).toEqual([])
+  })
+
+  it('(a) un .webp inválido sale con 1 y "La imagen WebP no es válida", sin escribir en Sanity', async () => {
+    const files = { ...conImagen('flyer.webp').files, [WEBP_FILE]: 'roto' }
+    for (const args of [[JSON_FILE], [JSON_FILE, '--dry-run']]) {
+      const t = setup({ files, convertError: new Error('Input buffer has corrupt header: webp: unable to parse image') })
+      expect(await runEventoCli(args, t.deps)).toBe(1)
+      expect(t.err).toEqual(['La imagen WebP no es válida: Input buffer has corrupt header: webp: unable to parse image'])
+      expect(t.out).toEqual([])
+      expect(t.calls).toEqual(['readBytes'])
+      expect(t.factories).toEqual({ read: [], write: [] })
+      expect(t.uploads).toEqual([])
+      expect(t.created).toEqual([])
+      expect(t.deleted).toEqual([])
+    }
+  })
+
+  it('(c) si falla la lectura del archivo sale con 1 y "No se pudo leer la imagen", sin convertir ni llamar a Sanity', async () => {
+    for (const args of [[JSON_FILE], [JSON_FILE, '--dry-run']]) {
+      const t = setup({ readError: new Error('EACCES: permission denied') })
+      expect(await runEventoCli(args, t.deps)).toBe(1)
+      expect(t.err).toEqual([`No se pudo leer la imagen ${FLYER}: EACCES: permission denied`])
+      expect(t.out).toEqual([])
+      expect(t.conversions).toEqual([])
+      expect(t.calls).toEqual(['readBytes'])
+      expect(t.factories).toEqual({ read: [], write: [] })
+      expect(t.uploads).toEqual([])
+      expect(t.created).toEqual([])
+      expect(t.deleted).toEqual([])
+    }
+  })
+
+  it('sin imagen no lee ni convierte nada y no muestra la línea Imagen', async () => {
+    const t = setup({ files: { [JSON_FILE]: JSON.stringify({ ...validEvento, image: undefined }) } })
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], t.deps)).toBe(0)
+    expect(t.calls).toEqual(['fetch', 'fetch'])
+    expect(t.conversions).toEqual([])
+    expect(t.out).toHaveLength(2)
   })
 })
 

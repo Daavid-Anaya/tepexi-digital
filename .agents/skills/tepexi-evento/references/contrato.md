@@ -120,6 +120,8 @@ Tabla con título, tipo (único o semanal), inicio y fin en hora local, lugar (y
 
 Para subir una imagen hace falta su ruta en disco; si el usuario la pegó en el chat sin archivo, pedile la ruta.
 
+El script convierte la imagen **automáticamente** a WebP (calidad 80 %, respeta la orientación EXIF, conserva dimensiones y transparencia) y la sube como `.webp`; nadie tiene que convertirla a mano ni pedírselo al usuario. Un `.webp` siempre se valida; si trae metadatos (EXIF, XMP o IPTC, que pueden incluir la ubicación) u orientación distinta de 1, se rota y se vuelve a codificar sin metadatos, y si está limpio se sube sin cambios. `--dry-run` también lo hace y muestra `Imagen: <antes> → <después> (WebP 80 %)` (con `, sin metadatos` si era un `.webp` vuelto a codificar). Si falla, sale con 1 y no escribe en Sanity: `No se pudo leer la imagen <ruta>: <motivo>` (revisá la ruta y los permisos), `La imagen WebP no es válida: <motivo>` o `No se pudo convertir la imagen a WebP: <motivo>` (el archivo no es una imagen válida): pedile otro archivo.
+
 Un flyer con mucho texto suele verse mal como imagen del evento, porque la página la recorta y las letras quedan chicas. Si la única imagen es un flyer, avisale y sugerile una foto del lugar o de una edición anterior. Si no tiene otra, usá el flyer igual.
 
 El `alt` es obligatorio y va en español. La misma imagen se usa para compartir en redes; su alt sale de `seo.ogImageAlt` o, si falta, de este:

@@ -21,6 +21,7 @@ import {
   type ExistingEvento,
   type LugarOption,
 } from './evento-draft'
+import { formatBytes, type ConvertImage, type ConvertedImage } from './evento-image'
 
 export const EXIT = { OK: 0, INVALID: 1, ERROR: 2 } as const
 
@@ -44,7 +45,7 @@ export interface ReadClient {
 
 export interface WriteClient {
   assets: {
-    upload(type: 'image', body: NodeJS.ReadableStream, options?: { filename?: string }): Promise<{ _id: string }>
+    upload(type: 'image', body: Buffer, options?: { filename?: string }): Promise<{ _id: string }>
   }
   create(document: EventoDocument): Promise<unknown>
   delete(id: string): Promise<unknown>
@@ -61,9 +62,10 @@ export interface CliDeps {
   writeClient(config: WriteClientConfig): WriteClient
   fileExists(file: string): boolean
   readFile(file: string): string
-  openImage(file: string): NodeJS.ReadableStream
-  /** Contenido del archivo, para calcular su SHA-1 antes de subirlo. */
+  /** Contenido del archivo; se lee una sola vez. */
   readBytes(file: string): Uint8Array
+  /** Convierte la imagen a WebP (S32). En producción es `convertToWebp`; los tests inyectan una falsa. */
+  convertImage: ConvertImage
   makeKey?: () => string
   makeId?: () => string
 }
@@ -147,6 +149,26 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
 
   // Todo lo necesario se pide junto, antes de leer o escribir: el token de escritura solo se exige para escribir.
   requireEnv(deps, dryRun ? READ_VARIABLES : [...READ_VARIABLES, ...WRITE_VARIABLES])
+  // La imagen se lee y se convierte una sola vez y en memoria, antes de consultar a Sanity: un archivo que no se puede
+  // convertir se rechaza como entrada inválida. Los mismos bytes se hashean y se suben.
+  let image: ConvertedImage | undefined
+  if (imagePath) {
+    let bytes: Uint8Array
+    try {
+      bytes = deps.readBytes(imagePath)
+    } catch (error) {
+      throw new CliError(`No se pudo leer la imagen ${imagePath}: ${errorMessage(error)}`, EXIT.INVALID)
+    }
+    const filename = path.basename(imagePath)
+    try {
+      image = await deps.convertImage(bytes, filename)
+    } catch (error) {
+      // Un .webp siempre se decodifica (S33): si falla, el archivo no es un WebP válido.
+      const prefix = path.extname(filename).toLowerCase() === '.webp' ? 'La imagen WebP no es válida' : 'No se pudo convertir la imagen a WebP'
+      throw new CliError(`${prefix}: ${errorMessage(error)}`, EXIT.INVALID)
+    }
+  }
+
   const reader = readClientFor(deps)
 
   let lugarId: string | undefined
@@ -195,6 +217,7 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
     })
     deps.stdout('Prueba en seco: el evento es válido y no se escribió nada.')
     deps.stdout(JSON.stringify(preview, null, 2))
+    if (image) deps.stdout(describeImage(image))
     return
   }
 
@@ -205,7 +228,7 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
   })
 
   // Antes de subir: si Sanity ya tiene esta imagen (mismo SHA-1), nunca es nuestra para borrarla.
-  const sha1 = imagePath ? createHash('sha1').update(deps.readBytes(imagePath)).digest('hex') : undefined
+  const sha1 = image ? createHash('sha1').update(image.bytes).digest('hex') : undefined
   const preexistingAssetId = sha1 ? await reader.fetch<string | null>(ASSET_BY_HASH_QUERY, { sha1 }) : null
 
   const siteUrl = deps.env.NEXT_PUBLIC_SITE_URL ?? 'https://tepexidigital.com.mx'
@@ -214,8 +237,8 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
   let imageAssetId: string | undefined
   let doc: EventoDocument
   try {
-    if (imagePath) {
-      const asset = await writer.assets.upload('image', deps.openImage(imagePath), { filename: path.basename(imagePath) })
+    if (image) {
+      const asset = await writer.assets.upload('image', image.bytes, { filename: image.filename })
       imageAssetId = asset._id
     }
     doc = buildEventoDocument(evento, { id, makeKey, imageAssetId, lugarId, locationText })
@@ -235,6 +258,17 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
 
   deps.stdout(`Borrador creado: ${doc.title} (${doc._id})`)
   deps.stdout(studioLink)
+}
+
+/** Línea de la prueba en seco con lo que se subiría. */
+function describeImage(image: ConvertedImage): string {
+  if (!image.converted) return `Imagen: ${formatBytes(image.beforeBytes)} (ya es WebP; se sube sin cambios)`
+  const quality = image.reason === 'metadata' ? 'WebP 80 %, sin metadatos' : 'WebP 80 %'
+  return `Imagen: ${formatBytes(image.beforeBytes)} → ${formatBytes(image.afterBytes)} (${quality})`
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 /**
