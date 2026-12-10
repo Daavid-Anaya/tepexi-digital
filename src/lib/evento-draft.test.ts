@@ -6,7 +6,6 @@ import {
   localToInstant,
   parseEventoInput,
   slugify,
-  toPortableText,
   translateScheduleError,
 } from './evento-draft'
 
@@ -86,15 +85,6 @@ describe('localToInstant', () => {
   it('no altera la zona por defecto en las fechas de cambio de horario de otros países', () => {
     expect(localToInstant('2026-03-08T02:30', 'America/Mexico_City')).toBe('2026-03-08T08:30:00.000Z')
     expect(localToInstant('2026-11-01T01:30', 'America/Mexico_City')).toBe('2026-11-01T07:30:00.000Z')
-  })
-})
-
-describe('toPortableText', () => {
-  it('convierte cada párrafo en un bloque normal y une los saltos simples', () => {
-    expect(toPortableText('Primera línea\nsigue.\n\n  Segundo párrafo  ', keys())).toEqual([
-      { _type: 'block', _key: 'k1', style: 'normal', markDefs: [], children: [{ _type: 'span', _key: 'k2', text: 'Primera línea sigue.', marks: [] }] },
-      { _type: 'block', _key: 'k3', style: 'normal', markDefs: [], children: [{ _type: 'span', _key: 'k4', text: 'Segundo párrafo', marks: [] }] },
-    ])
   })
 })
 
@@ -257,7 +247,10 @@ describe('buildEventoDocument', () => {
       _type: 'evento',
       title: 'Noche de Tecuanes',
       slug: { _type: 'slug', current: 'noche-de-tecuanes' },
-      description: toPortableText(singleInput.description, keys()),
+      description: [
+        { _type: 'block', _key: 'k1', style: 'normal', markDefs: [], children: [{ _type: 'span', _key: 'k2', text: 'Danza tradicional en la plaza.', marks: [] }] },
+        { _type: 'block', _key: 'k3', style: 'normal', markDefs: [], children: [{ _type: 'span', _key: 'k4', text: 'Entrada libre.', marks: [] }] },
+      ],
       image: { _type: 'image', asset: { _type: 'reference', _ref: 'image-1' }, alt: 'Bailarines con máscaras de tecuán' },
       scheduleType: 'single',
       timezone: 'America/Mexico_City',

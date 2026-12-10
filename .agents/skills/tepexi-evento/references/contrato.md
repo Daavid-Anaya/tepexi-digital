@@ -10,7 +10,7 @@ Campos permitidos; el script rechaza cualquier otro para no perder datos mal nom
 |---|---|---|
 | `title` | Sí | Texto |
 | `slug` | No | Minúsculas, números y guiones; si falta se genera del título |
-| `description` | No | Markdown reducido (ver "La descripción"); sin sintaxis es texto plano, párrafos separados por una línea en blanco |
+| `description` | No | Markdown reducido (ver "La descripción"); párrafos separados por una línea en blanco |
 | `image` | No | `{ "path": "<ruta .jpg/.jpeg/.png/.webp>", "alt": "<texto>" }` |
 | `scheduleType` | No | `"single"` (por defecto) o `"weekly"` |
 | `date` / `endDate` | Sí / No, en eventos únicos | `2026-12-20T18:00` |
@@ -69,9 +69,11 @@ El script convierte este Markdown reducido a los bloques del Studio. Bloques sep
 | `1. ` | Ítem numerado (una línea = un ítem; el número da igual) |
 | `**x**` / `*x*` / `==x==` | Negrita / cursiva / resaltado |
 | `[texto](https://…)` | Enlace; solo `http:`, `https:` o `mailto:` |
-| `\*` `\=` `\[` `\]` `\\` | El carácter literal |
+| `\*` `\=` `\[` `\]` `` \` `` `\!` `\|` `\\` | El carácter literal |
 
-Una línea normal justo después de una cita, un aviso o un ítem continúa ese bloque; después de un título empieza un párrafo. Se rechazan (exit 1, con el número de línea): `# ` y `##### `, listas anidadas con sangría, imágenes `![`, comillas invertidas, tablas `|`, marcas sin cerrar y enlaces con otro esquema. Un texto sin sintaxis queda igual que antes.
+Una línea normal justo después de una cita, un aviso o un ítem continúa ese bloque; después de un título empieza un párrafo. Se rechazan (exit 1, con el número de línea): `# ` y `##### `, listas anidadas con sangría, títulos, citas y avisos con sangría (quitá la sangría), imágenes `![`, comillas invertidas, tablas `|`, marcas sin cerrar y enlaces con otro esquema.
+
+**Caracteres que hay que escapar** cuando son texto y no sintaxis: `*` (y `**`), `==`, `[` y `]`, la comilla invertida `` ` ``, `![` (escribí `\!\[`) y una `|` al inicio de la línea. Una `\` solo hay que duplicarla (`\\`) si va justo antes de uno de esos caracteres; `C:\temp` se escribe igual. Los prefijos `## `, `> `, `!!! `, `- ` y `1. ` al inicio de una línea no se pueden escapar: si ese texto no es sintaxis, reformulá la frase.
 
 ### Cómo redactarla
 
@@ -120,7 +122,7 @@ Tabla con título, tipo (único o semanal), inicio y fin en hora local, lugar (y
 
 Para subir una imagen hace falta su ruta en disco; si el usuario la pegó en el chat sin archivo, pedile la ruta.
 
-El script convierte la imagen **automáticamente** a WebP (calidad 80 %, respeta la orientación EXIF, conserva dimensiones y transparencia) y la sube como `.webp`; nadie tiene que convertirla a mano ni pedírselo al usuario. Un `.webp` siempre se valida; si trae metadatos (EXIF, XMP o IPTC, que pueden incluir la ubicación) u orientación distinta de 1, se rota y se vuelve a codificar sin metadatos, y si está limpio se sube sin cambios. `--dry-run` también lo hace y muestra `Imagen: <antes> → <después> (WebP 80 %)` (con `, sin metadatos` si era un `.webp` vuelto a codificar). Si falla, sale con 1 y no escribe en Sanity: `No se pudo leer la imagen <ruta>: <motivo>` (revisá la ruta y los permisos), `La imagen WebP no es válida: <motivo>` o `No se pudo convertir la imagen a WebP: <motivo>` (el archivo no es una imagen válida): pedile otro archivo.
+El script convierte la imagen **automáticamente** a WebP (calidad 80 %, respeta la orientación EXIF, conserva dimensiones y transparencia) y la sube como `.webp`; nadie tiene que convertirla a mano ni pedírselo al usuario. El formato se decide por el contenido de la imagen, no por su extensión, sea cual sea (`.jpg`, `.jpeg`, `.png` o `.webp`). Un WebP siempre se valida, aunque se llame `.png` o `.jpg`: si trae metadatos (EXIF, XMP o IPTC, que pueden incluir la ubicación) u orientación distinta de 1, se rota y se vuelve a codificar sin metadatos; si está limpio se sube sin cambios, siempre con nombre `.webp`. Un archivo que se llama `.webp` pero en realidad es un PNG o un JPEG se convierte a WebP como cualquier otra imagen. Una imagen animada (un WebP animado o un GIF animado, aunque se llame `.png`) se convierte a WebP animado y conserva todos sus cuadros, sus tiempos y sus repeticiones; nada se aplana a un solo cuadro. `--dry-run` también lo hace y muestra `Imagen: <antes> → <después> (WebP 80 %)` (con `, sin metadatos` si era un WebP vuelto a codificar, o `Imagen: <tamaño> (ya es WebP; se sube sin cambios)` si ya estaba limpio). Si falla, sale con 1 y no escribe en Sanity: `No se pudo leer la imagen <ruta>: <motivo>` (revisá la ruta y los permisos), `La imagen WebP no es válida: <motivo>` (archivo `.webp` ilegible) o `No se pudo convertir la imagen a WebP: <motivo>` (cualquier otro archivo que no es una imagen válida): pedile otro archivo.
 
 Un flyer con mucho texto suele verse mal como imagen del evento, porque la página la recorta y las letras quedan chicas. Si la única imagen es un flyer, avisale y sugerile una foto del lugar o de una edición anterior. Si no tiene otra, usá el flyer igual.
 

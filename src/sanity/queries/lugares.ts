@@ -1,4 +1,5 @@
 import { defineQuery } from 'next-sanity'
+import { OG_IMAGE_SUFFIX } from './og-image'
 import { HOME_PREVIEW_LIMITS } from '@/lib/constants'
 
 // F-06: imageUrl usa parámetros del CDN de Sanity para no servir originales sin procesar (2000–6000 px).
@@ -36,7 +37,7 @@ export const lugarBySlugQuery = defineQuery(`*[_type == "lugar" && slug.current 
   "seo": {
     "metaTitle": seo.metaTitle,
     "metaDescription": seo.metaDescription,
-    "ogImageUrl": seo.ogImage.asset->url,
+    "ogImageUrl": seo.ogImage.asset->url + "${OG_IMAGE_SUFFIX}",
     "ogImageAlt": seo.ogImage.alt
   }
 }`)

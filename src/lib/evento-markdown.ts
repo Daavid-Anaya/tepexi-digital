@@ -8,11 +8,11 @@
  *   `- ` (viñetas) y `N. ` (numerada). Cada línea con prefijo abre un bloque; cada línea de lista es un ítem.
  *   Una línea normal justo después de una cita, un aviso o un ítem continúa ese bloque; después de un título, abre un párrafo.
  * - En línea: `**x**` negrita, `*x*` cursiva, `==x==` resaltado, `[texto](url)` enlace (http:, https: o mailto:).
- *   `\*`, `\=`, `\[`, `\]` y `\\` producen el carácter literal.
- * - Se rechazan, con su línea: `# ` y `##### `, listas anidadas, `![`, comillas invertidas, tablas, marcas sin cerrar
- *   y enlaces con otro esquema.
+ *   `\*`, `\=`, `\[`, `\]`, `\``, `\!`, `\|` y `\\` producen el carácter literal.
+ * - Se rechazan, con su línea: `# ` y `##### `, listas anidadas, títulos, citas y avisos con sangría, `![`,
+ *   comillas invertidas, tablas, marcas sin cerrar y enlaces con otro esquema.
  *
- * Un texto sin ninguna sintaxis produce los mismos bloques que el convertidor de texto plano anterior.
+ * Un texto que use alguno de esos caracteres como texto (un `*`, un `[`, una `|` al inicio de la línea…) debe escaparlos.
  */
 
 export type MakeKey = () => string
@@ -45,7 +45,7 @@ export type MarkdownResult = { ok: true; blocks: PortableBlock[] } | { ok: false
 type Decorator = 'strong' | 'em' | 'highlight'
 
 const DECORATOR_TOKENS: Record<Decorator, string> = { strong: '**', em: '*', highlight: '==' }
-const ESCAPABLE = new Set(['*', '=', '[', ']', '\\'])
+const ESCAPABLE = new Set(['*', '=', '[', ']', '`', '!', '|', '\\'])
 const HEADING_HINT = 'usá "## ", "### " o "#### "'
 const LINK_SCHEME = /^(?:https?|mailto):/i
 
@@ -90,10 +90,13 @@ function splitBlocks(text: string, problems: Problem[]): RawBlock[] {
     }
 
     if (trimmed.startsWith('|') || (trimmed.includes('|') && /^[\s|:-]+$/.test(trimmed))) {
-      return fail(line, 'las tablas ("|") no se admiten; usá una lista.')
+      return fail(line, 'las tablas ("|") no se admiten; usá una lista, o escribí "\\|" para el carácter literal.')
     }
     if (/^\s+(?:-|\d+\.) /.test(raw) || /^\s+(?:-|\d+\.)$/.test(raw)) {
       return fail(line, 'las listas anidadas (con sangría) no se admiten; escribí cada ítem sin sangría.')
+    }
+    if (/^\s+(?:#{2,4}|>|!!!) /.test(raw)) {
+      return fail(line, 'los títulos, citas y avisos con sangría no se admiten; quitá la sangría del inicio de la línea.')
     }
 
     const heading = /^(#+) (.*)$/.exec(raw)
@@ -107,11 +110,7 @@ function splitBlocks(text: string, problems: Problem[]): RawBlock[] {
       return
     }
 
-    const prefixed =
-      matchPrefix(/^> (.*)$/, raw, { style: 'blockquote' }, '> ') ??
-      matchPrefix(/^!!! (.*)$/, raw, { style: 'notice' }, '!!! ') ??
-      matchPrefix(/^- (.*)$/, raw, { style: 'normal', listItem: 'bullet' }, '- ') ??
-      matchPrefix(/^(\d+)\. (.*)$/, raw, { style: 'normal', listItem: 'number' }, null)
+    const prefixed = matchPrefix(raw)
     if (prefixed) {
       if (!prefixed.content.trim()) return fail(line, `falta el texto después de "${prefixed.prefix}".`)
       current = { ...prefixed.block, continuable: true, lines: [{ text: prefixed.content.trim(), line }] }
@@ -130,17 +129,32 @@ function splitBlocks(text: string, problems: Problem[]): RawBlock[] {
   return blocks
 }
 
-function matchPrefix(
-  pattern: RegExp,
-  raw: string,
-  block: Pick<RawBlock, 'style' | 'listItem'>,
-  fixedPrefix: string | null,
-): { block: Pick<RawBlock, 'style' | 'listItem'>; content: string; prefix: string } | null {
-  const match = pattern.exec(raw)
-  if (!match) return null
-  return fixedPrefix === null
-    ? { block, content: match[2], prefix: `${match[1]}. ` }
-    : { block, content: match[1], prefix: fixedPrefix }
+interface PrefixKind {
+  /** El grupo con nombre `content` es el texto que sigue al prefijo. */
+  pattern: RegExp
+  block: Pick<RawBlock, 'style' | 'listItem'>
+  /** El prefijo tal como se escribe, para el mensaje de "falta el texto". */
+  prefix: (groups: Record<string, string>) => string
+}
+
+const PREFIX_KINDS: PrefixKind[] = [
+  { pattern: /^> (?<content>.*)$/, block: { style: 'blockquote' }, prefix: () => '> ' },
+  { pattern: /^!!! (?<content>.*)$/, block: { style: 'notice' }, prefix: () => '!!! ' },
+  { pattern: /^- (?<content>.*)$/, block: { style: 'normal', listItem: 'bullet' }, prefix: () => '- ' },
+  {
+    pattern: /^(?<number>\d+)\. (?<content>.*)$/,
+    block: { style: 'normal', listItem: 'number' },
+    prefix: (groups) => `${groups.number}. `,
+  },
+]
+
+/** Si la línea abre un bloque con prefijo (cita, aviso, viñeta o número), devuelve su tipo, su texto y su prefijo. */
+function matchPrefix(raw: string): { block: PrefixKind['block']; content: string; prefix: string } | null {
+  for (const kind of PREFIX_KINDS) {
+    const groups = kind.pattern.exec(raw)?.groups
+    if (groups) return { block: kind.block, content: groups.content, prefix: kind.prefix(groups) }
+  }
+  return null
 }
 
 interface InlineContext {
@@ -182,10 +196,10 @@ function parseInline(ctx: InlineContext, from: number, to: number, outer: Decora
       buffer += text[i + 1]
       i += 2
     } else if (char === '`') {
-      fail(i, 'el código con comillas invertidas ("`") no se admite.')
+      fail(i, 'el código con comillas invertidas ("`") no se admite; escribí "\\`" para el carácter literal.')
       i += 1
     } else if (char === '!' && text[i + 1] === '[') {
-      fail(i, 'las imágenes ("![") no se admiten en la descripción; la imagen va en "image".')
+      fail(i, 'las imágenes ("![") no se admiten en la descripción; la imagen va en "image"; escribí "\\!\\[" para el texto literal.')
       // Salta toda la imagen `![alt](url)` para no sumar errores por sus corchetes.
       const closing = text.indexOf('](', i + 2)
       const end = closing >= 0 && closing < to ? text.indexOf(')', closing + 2) : -1

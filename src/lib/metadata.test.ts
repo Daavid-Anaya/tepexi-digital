@@ -127,6 +127,46 @@ describe('metadata helpers', () => {
     ])
   })
 
+  it.each([
+    ['lugares', 'Lugar turístico'],
+    ['gastronomia', 'Gastronomía'],
+  ])('uses the primary image on %s detail pages when the SEO Open Graph image is null', (pathPrefix, fallbackTitle) => {
+    const primaryUrl = 'https://cdn.example.com/primary.jpg?w=1200&q=80&auto=format&fit=max'
+    const metadata = buildSlugMetadata(
+      'detalle',
+      pathPrefix,
+      {
+        title: 'Detalle',
+        seo: { metaTitle: null, metaDescription: null, ogImageUrl: null, ogImageAlt: null },
+        primaryImageUrl: primaryUrl,
+        primaryImageAlt: 'Primary alt',
+      },
+      fallbackTitle,
+    )
+
+    expect(metadata.openGraph?.images).toEqual([{ url: primaryUrl, width: 1200, height: 630, alt: 'Primary alt' }])
+  })
+
+  it('uses the SEO Open Graph image URL as given, without appending a query string', () => {
+    const ogUrl = 'https://cdn.example.com/og.jpg?w=1200&h=630&fit=crop&crop=center&fm=jpg&q=80'
+    const metadata = buildSlugMetadata(
+      'detalle',
+      'lugares',
+      {
+        title: 'Detalle',
+        seo: { metaTitle: null, metaDescription: null, ogImageUrl: ogUrl, ogImageAlt: 'OG alt' },
+        primaryImageUrl: 'https://cdn.example.com/primary.jpg',
+        primaryImageAlt: 'Primary alt',
+      },
+      'Lugar turístico',
+    )
+
+    expect(metadata.openGraph?.images).toEqual([{ url: ogUrl, width: 1200, height: 630, alt: 'OG alt' }])
+    expect((metadata.twitter as { images?: Array<{ url: string; alt: string }> } | undefined)?.images).toEqual([
+      { url: ogUrl, alt: 'OG alt' },
+    ])
+  })
+
   it('creates contextual fallback descriptions and twitter metadata', () => {
     const metadata = buildSlugMetadata(
       'huellas-de-dinosaurio',

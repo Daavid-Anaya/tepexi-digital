@@ -3,9 +3,7 @@
  * La usa `scripts/create-evento.mts` (vía `evento-cli.ts`); no hace red ni lee archivos para poder probarse aislada.
  */
 import { DEFAULT_EVENT_TIMEZONE, validateEventSchedule } from './event-schedule'
-import { markdownToPortableText, type PortableBlock } from './evento-markdown'
-
-export type MakeKey = () => string
+import { markdownToPortableText, type MakeKey, type PortableBlock } from './evento-markdown'
 
 export interface WeeklySlotInput {
   _type: 'weeklySlot'
@@ -118,32 +116,6 @@ export function localToInstant(value: string, timezone: string): string | null {
     if (candidate + offsetMs(candidate, timezone) === nominal) candidates.add(candidate)
   }
   return candidates.size ? new Date(Math.min(...candidates)).toISOString() : null
-}
-
-export interface PortableTextBlockDraft {
-  _type: 'block'
-  _key: string
-  style: 'normal'
-  markDefs: []
-  children: { _type: 'span'; _key: string; text: string; marks: [] }[]
-}
-
-/**
- * Conversión de texto plano (sin sintaxis). `buildEventoDocument` usa `markdownToPortableText`, que para un texto sin
- * sintaxis produce exactamente estos mismos bloques; esta versión queda como referencia de esa equivalencia.
- */
-export function toPortableText(text: string, makeKey: MakeKey): PortableTextBlockDraft[] {
-  return text
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.replace(/\s*\n\s*/g, ' ').trim())
-    .filter(Boolean)
-    .map((paragraph) => ({
-      _type: 'block',
-      _key: makeKey(),
-      style: 'normal',
-      markDefs: [],
-      children: [{ _type: 'span', _key: makeKey(), text: paragraph, marks: [] }],
-    }))
 }
 
 const SCHEDULE_ERRORS_ES: Record<string, string> = {
@@ -516,12 +488,17 @@ export function buildEventoDocument(evento: EventoDraft, options: BuildOptions):
 
   // La imagen para redes es el mismo asset que la imagen del evento: no hay una segunda subida.
   const { ogImageAlt, ...seoFields } = evento.seo ?? {}
-  const imageAssetId = evento.image && options.imageAssetId ? options.imageAssetId : undefined
+  const image =
+    evento.image && options.imageAssetId
+      ? {
+          _type: 'image' as const,
+          asset: { _type: 'reference' as const, _ref: options.imageAssetId },
+          alt: evento.image.alt,
+        }
+      : undefined
   const seo = {
     ...seoFields,
-    ...(evento.image && imageAssetId
-      ? { ogImage: { _type: 'image' as const, asset: { _type: 'reference' as const, _ref: imageAssetId }, alt: ogImageAlt ?? evento.image.alt } }
-      : {}),
+    ...(image ? { ogImage: { ...image, alt: ogImageAlt ?? image.alt } } : {}),
   }
 
   return {
@@ -530,9 +507,7 @@ export function buildEventoDocument(evento: EventoDraft, options: BuildOptions):
     title: evento.title,
     slug: { _type: 'slug' as const, current: evento.slug },
     ...(description ? { description } : {}),
-    ...(evento.image && imageAssetId
-      ? { image: { _type: 'image' as const, asset: { _type: 'reference' as const, _ref: imageAssetId }, alt: evento.image.alt } }
-      : {}),
+    ...(image ? { image } : {}),
     ...evento.schedule,
     ...(options.lugarId ? { location: { _type: 'reference' as const, _ref: options.lugarId } } : {}),
     ...(!options.lugarId && options.locationText ? { locationText: options.locationText } : {}),

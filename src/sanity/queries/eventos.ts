@@ -1,4 +1,5 @@
 import { defineQuery } from 'next-sanity'
+import { OG_IMAGE_SUFFIX } from './og-image'
 
 // F-06: imageUrl usa parámetros del CDN de Sanity — miniaturas de tarjeta de 600×400 px, calidad 75.
 export const featuredEventosQuery = defineQuery(`*[_type == "evento" && isFeatured == true] | order(date asc) {
@@ -36,7 +37,7 @@ export const eventoBySlugQuery = defineQuery(`*[_type == "evento" && slug.curren
   "seo": {
     "metaTitle": seo.metaTitle,
     "metaDescription": seo.metaDescription,
-    "ogImageUrl": seo.ogImage.asset->url + "?w=1200&h=630&fit=crop&crop=center&fm=jpg&q=80",
+    "ogImageUrl": seo.ogImage.asset->url + "${OG_IMAGE_SUFFIX}",
     "ogImageAlt": seo.ogImage.alt
   }
 }`)

@@ -7,6 +7,13 @@ import {
   normalizeSanityMapRows,
   normalizeSiteSettings,
 } from '@/lib/data'
+import { allGastronomiaQuery, gastronomiaBySlugQuery, latestGastronomiaHomeQuery } from '@/sanity/queries/gastronomia'
+import {
+  allLugaresMapQuery,
+  allLugaresQuery,
+  featuredLugaresHomeQuery,
+  lugarBySlugQuery,
+} from '@/sanity/queries/lugares'
 
 describe('data normalization helpers', () => {
   beforeEach(() => {
@@ -330,5 +337,24 @@ describe('data normalization helpers', () => {
         timestamp: expect.any(String),
       },
     )
+  })
+})
+
+describe('Open Graph image projection in lugares and gastronomia queries', () => {
+  const ogProjection =
+    '"ogImageUrl": seo.ogImage.asset->url + "?w=1200&h=630&fit=crop&crop=center&fm=jpg&q=80"'
+
+  it('asks for the lugar Open Graph image cropped to 1200x630 JPEG, only in the detail query', () => {
+    expect(lugarBySlugQuery).toContain(ogProjection)
+    for (const query of [allLugaresQuery, allLugaresMapQuery, featuredLugaresHomeQuery]) {
+      expect(query).not.toContain('ogImageUrl')
+    }
+  })
+
+  it('asks for the gastronomia Open Graph image cropped to 1200x630 JPEG, only in the detail query', () => {
+    expect(gastronomiaBySlugQuery).toContain(ogProjection)
+    for (const query of [allGastronomiaQuery, latestGastronomiaHomeQuery]) {
+      expect(query).not.toContain('ogImageUrl')
+    }
   })
 })

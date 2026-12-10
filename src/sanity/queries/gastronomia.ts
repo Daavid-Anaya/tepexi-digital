@@ -1,5 +1,6 @@
 import { defineQuery } from 'next-sanity'
 import { HOME_PREVIEW_LIMITS } from '@/lib/constants'
+import { OG_IMAGE_SUFFIX } from './og-image'
 
 // F-06: imageUrl usa parámetros del CDN de Sanity — miniaturas de tarjeta de 600×400 px, calidad 75.
 export const allGastronomiaQuery = defineQuery(`*[_type == "gastronomia"] | order(_createdAt desc) {
@@ -59,7 +60,7 @@ export const gastronomiaBySlugQuery = defineQuery(`*[_type == "gastronomia" && s
   "seo": {
     "metaTitle": seo.metaTitle,
     "metaDescription": seo.metaDescription,
-    "ogImageUrl": seo.ogImage.asset->url,
+    "ogImageUrl": seo.ogImage.asset->url + "${OG_IMAGE_SUFFIX}",
     "ogImageAlt": seo.ogImage.alt
   }
 }`)
