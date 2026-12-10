@@ -769,3 +769,49 @@ describe('script real (S20)', () => {
     expect(result.status).toBe(2)
   }, 30_000)
 })
+
+describe('un WebP con otra extensión se sube como .webp, con la conversión real (S9)', () => {
+  const PNG_NAMED_FILE = path.resolve('/carga/flyer.png')
+  const files = {
+    [JSON_FILE]: JSON.stringify({ ...validEvento, image: { path: 'flyer.png', alt: 'Bailarines con máscaras de tecuán' } }),
+    [PNG_NAMED_FILE]: 'placeholder',
+  }
+  const withRealConversion = (content: Buffer) => {
+    const t = setup({ files })
+    t.deps.convertImage = convertToWebp
+    t.deps.readBytes = (file) => {
+      t.calls.push('readBytes')
+      if (file !== PNG_NAMED_FILE) throw new Error(`archivo inesperado: ${file}`)
+      return content
+    }
+    return t
+  }
+  const cleanWebp = () => sharp({ create: { width: 32, height: 32, channels: 3, background: '#336699' } }).webp().toBuffer()
+
+  it('un WebP limpio guardado como .png: la prueba en seco dice "ya es WebP", sin escribir, y sale con 0', async () => {
+    const input = await cleanWebp()
+    const dry = withRealConversion(input)
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], dry.deps)).toBe(0)
+    expect(dry.out.at(-1)).toBe(`Imagen: ${input.length} B (ya es WebP; se sube sin cambios)`)
+    expect(dry.out).toHaveLength(3)
+    expect(dry.factories.write).toEqual([])
+    expect(dry.uploads).toEqual([])
+    expect(dry.err).toEqual([])
+
+    const real = withRealConversion(input)
+    expect(await runEventoCli([JSON_FILE], real.deps)).toBe(0)
+    expect(real.uploads).toHaveLength(1)
+    expect(real.uploads[0].filename).toBe('flyer.webp')
+    expect(real.uploads[0].body.slice(8, 12)).toBe('WEBP')
+    expect(real.err).toEqual([])
+  })
+
+  it('un contenido ilegible guardado como .png conserva "No se pudo convertir la imagen a WebP" y sale con 1', async () => {
+    const t = withRealConversion(Buffer.from('esto no es una imagen'))
+    expect(await runEventoCli([JSON_FILE, '--dry-run'], t.deps)).toBe(1)
+    expect(t.err).toHaveLength(1)
+    expect(t.err[0]).toMatch(/^No se pudo convertir la imagen a WebP: /)
+    expect(t.out).toEqual([])
+    expect(t.factories).toEqual({ read: [], write: [] })
+  })
+})
