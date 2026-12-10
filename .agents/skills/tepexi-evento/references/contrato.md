@@ -10,7 +10,7 @@ Campos permitidos; el script rechaza cualquier otro para no perder datos mal nom
 |---|---|---|
 | `title` | Sí | Texto |
 | `slug` | No | Minúsculas, números y guiones; si falta se genera del título |
-| `description` | No | Markdown reducido (ver "La descripción"); sin sintaxis es texto plano, párrafos separados por una línea en blanco |
+| `description` | No | Markdown reducido (ver "La descripción"); párrafos separados por una línea en blanco |
 | `image` | No | `{ "path": "<ruta .jpg/.jpeg/.png/.webp>", "alt": "<texto>" }` |
 | `scheduleType` | No | `"single"` (por defecto) o `"weekly"` |
 | `date` / `endDate` | Sí / No, en eventos únicos | `2026-12-20T18:00` |
@@ -69,9 +69,11 @@ El script convierte este Markdown reducido a los bloques del Studio. Bloques sep
 | `1. ` | Ítem numerado (una línea = un ítem; el número da igual) |
 | `**x**` / `*x*` / `==x==` | Negrita / cursiva / resaltado |
 | `[texto](https://…)` | Enlace; solo `http:`, `https:` o `mailto:` |
-| `\*` `\=` `\[` `\]` `\\` | El carácter literal |
+| `\*` `\=` `\[` `\]` `` \` `` `\!` `\|` `\\` | El carácter literal |
 
-Una línea normal justo después de una cita, un aviso o un ítem continúa ese bloque; después de un título empieza un párrafo. Se rechazan (exit 1, con el número de línea): `# ` y `##### `, listas anidadas con sangría, imágenes `![`, comillas invertidas, tablas `|`, marcas sin cerrar y enlaces con otro esquema. Un texto sin sintaxis queda igual que antes.
+Una línea normal justo después de una cita, un aviso o un ítem continúa ese bloque; después de un título empieza un párrafo. Se rechazan (exit 1, con el número de línea): `# ` y `##### `, listas anidadas con sangría, títulos, citas y avisos con sangría (quitá la sangría), imágenes `![`, comillas invertidas, tablas `|`, marcas sin cerrar y enlaces con otro esquema.
+
+**Caracteres que hay que escapar** cuando son texto y no sintaxis: `*` (y `**`), `==`, `[` y `]`, la comilla invertida `` ` ``, `![` (escribí `\!\[`) y una `|` al inicio de la línea. Una `\` solo hay que duplicarla (`\\`) si va justo antes de uno de esos caracteres; `C:\temp` se escribe igual. Los prefijos `## `, `> `, `!!! `, `- ` y `1. ` al inicio de una línea no se pueden escapar: si ese texto no es sintaxis, reformulá la frase.
 
 ### Cómo redactarla
 

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { toPortableText } from './evento-draft'
 import { markdownToPortableText } from './evento-markdown'
 
 function keys() {
@@ -28,20 +27,48 @@ function block(key: string, style: string, children: ReturnType<typeof span>[], 
 }
 
 describe('texto sin sintaxis (S27)', () => {
-  const fixtures = [
-    'Primera línea\nsigue.\n\n  Segundo párrafo  ',
-    'Un solo párrafo.',
-    'Uno\n\n\n\nDos\n   \nTres',
-    'Con\r\nsalto de línea\r\n\r\nWindows',
-    '#hashtag y a - b, 100% seguro, 5 > 3, $50 | gratis. ¡Ven!',
-    'Dos  espacios\tinternos se conservan',
-    '  \n\n  Empieza tarde  \n\n  ',
-    'Ruta C:\\carpeta\\archivo y 2 + 2 = 4 (con paréntesis).',
+  const fixtures: { text: string; expected: ReturnType<typeof block>[] }[] = [
+    {
+      text: 'Primera línea\nsigue.\n\n  Segundo párrafo  ',
+      expected: [
+        block('k1', 'normal', [span('k2', 'Primera línea sigue.')]),
+        block('k3', 'normal', [span('k4', 'Segundo párrafo')]),
+      ],
+    },
+    { text: 'Un solo párrafo.', expected: [block('k1', 'normal', [span('k2', 'Un solo párrafo.')])] },
+    {
+      text: 'Uno\n\n\n\nDos\n   \nTres',
+      expected: [
+        block('k1', 'normal', [span('k2', 'Uno')]),
+        block('k3', 'normal', [span('k4', 'Dos')]),
+        block('k5', 'normal', [span('k6', 'Tres')]),
+      ],
+    },
+    {
+      text: 'Con\r\nsalto de línea\r\n\r\nWindows',
+      expected: [
+        block('k1', 'normal', [span('k2', 'Con salto de línea')]),
+        block('k3', 'normal', [span('k4', 'Windows')]),
+      ],
+    },
+    {
+      text: '#hashtag y a - b, 100% seguro, 5 > 3, $50 | gratis. ¡Ven!',
+      expected: [block('k1', 'normal', [span('k2', '#hashtag y a - b, 100% seguro, 5 > 3, $50 | gratis. ¡Ven!')])],
+    },
+    {
+      text: 'Dos  espacios\tinternos se conservan',
+      expected: [block('k1', 'normal', [span('k2', 'Dos  espacios\tinternos se conservan')])],
+    },
+    { text: '  \n\n  Empieza tarde  \n\n  ', expected: [block('k1', 'normal', [span('k2', 'Empieza tarde')])] },
+    {
+      text: 'Ruta C:\\carpeta\\archivo y 2 + 2 = 4 (con paréntesis).',
+      expected: [block('k1', 'normal', [span('k2', 'Ruta C:\\carpeta\\archivo y 2 + 2 = 4 (con paréntesis).')])],
+    },
   ]
 
-  for (const text of fixtures) {
-    it(`produce los mismos bloques que toPortableText: ${JSON.stringify(text)}`, () => {
-      expect(convert(text)).toEqual(toPortableText(text, keys()))
+  for (const { text, expected } of fixtures) {
+    it(`produce los bloques esperados: ${JSON.stringify(text)}`, () => {
+      expect(convert(text)).toEqual(expected)
     })
   }
 
@@ -177,8 +204,45 @@ describe('escapes (S27)', () => {
     ])
   })
 
+  it('\\` produce una comilla invertida literal, en cualquier posición (S4)', () => {
+    expect(convert('Usá \\`código\\` acá')).toEqual([block('k1', 'normal', [span('k2', 'Usá `código` acá')])])
+    expect(convert('\\`inicio')).toEqual([block('k1', 'normal', [span('k2', '`inicio')])])
+    expect(convert('**a \\` b**')).toEqual([block('k1', 'normal', [span('k2', 'a ` b', ['strong'])])])
+    expect(convert('- ítem \\`')).toEqual([block('k1', 'normal', [span('k2', 'ítem `')], { listItem: 'bullet', level: 1 })])
+    expect(convert('[a\\`b](https://ejemplo.mx)')).toEqual([
+      {
+        _type: 'block',
+        _key: 'k1',
+        style: 'normal',
+        markDefs: [{ _type: 'link', _key: 'k2', href: 'https://ejemplo.mx' }],
+        children: [span('k3', 'a`b', ['k2'])],
+      },
+    ])
+  })
+
+  it('\\! produce un signo de exclamación literal y no abre una imagen (S4)', () => {
+    expect(convert('¡Hola\\! Nos vemos\\!')).toEqual([block('k1', 'normal', [span('k2', '¡Hola! Nos vemos!')])])
+    expect(convert('\\!\\[x\\](y)')).toEqual([block('k1', 'normal', [span('k2', '![x](y)')])])
+    expect(convert('\\![x](https://ejemplo.mx)')).toEqual([
+      {
+        _type: 'block',
+        _key: 'k1',
+        style: 'normal',
+        markDefs: [{ _type: 'link', _key: 'k3', href: 'https://ejemplo.mx' }],
+        children: [span('k2', '!'), span('k4', 'x', ['k3'])],
+      },
+    ])
+  })
+
+  it('\\| produce una barra vertical literal, también al inicio de la línea (S4)', () => {
+    expect(convert('\\| Día \\| Hora')).toEqual([block('k1', 'normal', [span('k2', '| Día | Hora')])])
+    expect(convert('Intro\n\\|a\\|')).toEqual([block('k1', 'normal', [span('k2', 'Intro |a|')])])
+    expect(convert('- \\| ítem')).toEqual([block('k1', 'normal', [span('k2', '| ítem')], { listItem: 'bullet', level: 1 })])
+  })
+
   it('una barra invertida antes de cualquier otro carácter se conserva', () => {
     expect(convert('C:\\temp y \\n')).toEqual([block('k1', 'normal', [span('k2', 'C:\\temp y \\n')])])
+    expect(convert('a \\# b \\- c \\>')).toEqual([block('k1', 'normal', [span('k2', 'a \\# b \\- c \\>')])])
   })
 })
 
@@ -299,23 +363,46 @@ describe('construcciones rechazadas con su línea (S27)', () => {
     ])
   })
 
+  it('títulos, citas y avisos con sangría, con su línea (S3)', () => {
+    const indented =
+      'los títulos, citas y avisos con sangría no se admiten; quitá la sangría del inicio de la línea.'
+    expect(errorsOf('Hola\n\n  ## Título')).toEqual([`Línea 3: ${indented}`])
+    expect(errorsOf(' ### Subtítulo')).toEqual([`Línea 1: ${indented}`])
+    expect(errorsOf('\t#### Menor')).toEqual([`Línea 1: ${indented}`])
+    expect(errorsOf('Intro\n   > Una cita')).toEqual([`Línea 2: ${indented}`])
+    expect(errorsOf('\t!!! Llegá temprano')).toEqual([`Línea 1: ${indented}`])
+    expect(errorsOf('> Cita\n  ## Dentro')).toEqual([`Línea 2: ${indented}`])
+  })
+
+  it('la sangría sin prefijo, o un prefijo sin su espacio, sigue siendo texto (S3)', () => {
+    expect(convert('  ##sinespacio\n\n   >no es cita\n\n  !!!no es aviso\n\n  texto con sangría')).toEqual([
+      block('k1', 'normal', [span('k2', '##sinespacio')]),
+      block('k3', 'normal', [span('k4', '>no es cita')]),
+      block('k5', 'normal', [span('k6', '!!!no es aviso')]),
+      block('k7', 'normal', [span('k8', 'texto con sangría')]),
+    ])
+  })
+
   it('imágenes ![', () => {
     expect(errorsOf('Mirá\n![flyer](https://ejemplo.mx/a.jpg)')).toEqual([
-      'Línea 2: las imágenes ("![") no se admiten en la descripción; la imagen va en "image".',
+      'Línea 2: las imágenes ("![") no se admiten en la descripción; la imagen va en "image"; escribí "\\!\\[" para el texto literal.',
     ])
   })
 
   it('código con comillas invertidas', () => {
-    expect(errorsOf('Usá `código` acá')).toEqual(['Línea 1: el código con comillas invertidas ("`") no se admite.'])
+    expect(errorsOf('Usá `código` acá')).toEqual([
+      'Línea 1: el código con comillas invertidas ("`") no se admite; escribí "\\`" para el carácter literal.',
+    ])
   })
 
   it('tablas con |', () => {
+    const table = 'las tablas ("|") no se admiten; usá una lista, o escribí "\\|" para el carácter literal.'
     expect(errorsOf('Intro\n\n| Día | Hora |\n|---|---|\n| Sáb | 10:00 |')).toEqual([
-      'Línea 3: las tablas ("|") no se admiten; usá una lista.',
-      'Línea 4: las tablas ("|") no se admiten; usá una lista.',
-      'Línea 5: las tablas ("|") no se admiten; usá una lista.',
+      `Línea 3: ${table}`,
+      `Línea 4: ${table}`,
+      `Línea 5: ${table}`,
     ])
-    expect(errorsOf('Día | Hora\n--|--')).toEqual(['Línea 2: las tablas ("|") no se admiten; usá una lista.'])
+    expect(errorsOf('Día | Hora\n--|--')).toEqual([`Línea 2: ${table}`])
   })
 
   it('marcas sin cerrar, con la línea donde se abrieron', () => {
@@ -335,9 +422,9 @@ describe('construcciones rechazadas con su línea (S27)', () => {
   it('junta todos los errores, en orden, con la numeración de líneas de Windows', () => {
     expect(errorsOf('# Uno\r\n\r\n```\r\nHola **x\r\n\r\n![a](b)')).toEqual([
       'Línea 1: el título de nivel 1 ("# ") no se admite; usá "## ", "### " o "#### ".',
-      'Línea 3: el código con comillas invertidas ("`") no se admite.',
+      'Línea 3: el código con comillas invertidas ("`") no se admite; escribí "\\`" para el carácter literal.',
       'Línea 4: la marca "**" no se cierra.',
-      'Línea 6: las imágenes ("![") no se admiten en la descripción; la imagen va en "image".',
+      'Línea 6: las imágenes ("![") no se admiten en la descripción; la imagen va en "image"; escribí "\\!\\[" para el texto literal.',
     ])
   })
 
