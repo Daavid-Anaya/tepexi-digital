@@ -36,7 +36,7 @@ export const lugarBySlugQuery = defineQuery(`*[_type == "lugar" && slug.current 
   "seo": {
     "metaTitle": seo.metaTitle,
     "metaDescription": seo.metaDescription,
-    "ogImageUrl": seo.ogImage.asset->url,
+    "ogImageUrl": seo.ogImage.asset->url + "?w=1200&h=630&fit=crop&crop=center&fm=jpg&q=80",
     "ogImageAlt": seo.ogImage.alt
   }
 }`)

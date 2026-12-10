@@ -13,7 +13,7 @@ export const settingsQuery = defineQuery(`*[_type == "settings"][0] {
   "seoDefaults": {
     "metaTitle": seoDefaults.metaTitle,
     "metaDescription": seoDefaults.metaDescription,
-    "ogImageUrl": seoDefaults.ogImage.asset->url,
+    "ogImageUrl": seoDefaults.ogImage.asset->url + "?w=1200&h=630&fit=crop&crop=center&fm=jpg&q=80",
     "ogImageAlt": seoDefaults.ogImage.alt
   }
 }`)
