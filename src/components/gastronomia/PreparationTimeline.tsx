@@ -1,10 +1,11 @@
 import { Clock } from 'lucide-react'
 import { Container } from '@/components/ui/Container'
+import { formatMinutes } from '@/lib/gastronomia'
 
 interface Step {
   title: string
   description: string
-  duration: string | null
+  duration: number | null
 }
 
 interface PreparationTimelineProps {
@@ -54,10 +55,10 @@ export function PreparationTimeline({ steps }: PreparationTimelineProps) {
                       <h3 className="font-heading font-bold text-primary text-lg leading-snug">
                         {step.title}
                       </h3>
-                      {step.duration && (
+                      {step.duration !== null && (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border flex-shrink-0 text-accent border-accent/20 bg-accent/5">
                           <Clock className="w-3 h-3" aria-hidden="true" />
-                          {step.duration}
+                          {formatMinutes(step.duration)}
                         </span>
                       )}
                     </div>

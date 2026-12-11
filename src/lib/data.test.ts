@@ -3,6 +3,7 @@ import { CATEGORY_COLORS } from '@/lib/constants'
 import { mockLugares, mockSettings } from '@/lib/mock-data'
 import {
   fetchSanityList,
+  normalizeGastronomiaDetail,
   normalizeLugarListItem,
   normalizeSanityMapRows,
   normalizeSiteSettings,
@@ -356,5 +357,74 @@ describe('Open Graph image projection in lugares and gastronomia queries', () =>
     for (const query of [allGastronomiaQuery, latestGastronomiaHomeQuery]) {
       expect(query).not.toContain('ogImageUrl')
     }
+  })
+})
+
+describe('normalizeGastronomiaDetail', () => {
+  const base = {
+    _id: 'gastro-1',
+    title: 'Mole de Caderas',
+    slug: { current: 'mole-de-caderas' },
+    category: 'Gastronomía',
+  }
+
+  it('reads the structured fields', () => {
+    const detail = normalizeGastronomiaDetail({
+      ...base,
+      dishType: ['platos-fuertes', 'caldos-sopas'],
+      preparationTime: { min: 180, max: 240 },
+      servings: { min: 4 },
+      season: { allYear: false, startMonth: 10, endMonth: 11 },
+      preparationSteps: [{ title: 'Cocción', description: 'Lenta', duration: 120 }],
+    })
+
+    expect(detail).toMatchObject({
+      dishType: ['platos-fuertes', 'caldos-sopas'],
+      preparationTime: { min: 180, max: 240 },
+      servings: { min: 4, max: null },
+      season: { allYear: false, startMonth: 10, endMonth: 11 },
+      preparationSteps: [{ title: 'Cocción', description: 'Lenta', duration: 120 }],
+    })
+  })
+
+  it('turns legacy string values into null', () => {
+    const detail = normalizeGastronomiaDetail({
+      ...base,
+      preparationTime: '3-4 horas',
+      servings: '6-8 personas',
+      season: 'Octubre – Noviembre',
+      preparationSteps: [{ title: 'Cocción', description: 'Lenta', duration: '2-3 horas' }],
+    })
+
+    expect(detail?.preparationTime).toBeNull()
+    expect(detail?.servings).toBeNull()
+    expect(detail?.season).toBeNull()
+    expect(detail?.preparationSteps?.[0].duration).toBeNull()
+  })
+
+  it('drops retired or unknown dish types', () => {
+    expect(normalizeGastronomiaDetail({ ...base, dishType: ['restaurante', 'bebidas', 'mercado'] })?.dishType).toEqual(['bebidas'])
+    expect(normalizeGastronomiaDetail({ ...base, dishType: ['restaurante'] })?.dishType).toBeNull()
+  })
+
+  it('maps the ingredient image alt text and no longer exposes cost', () => {
+    const detail = normalizeGastronomiaDetail({
+      ...base,
+      cost: 'Gratuito',
+      keyIngredients: [{ name: 'Chile', imageUrl: 'https://example.test/chile.jpg', imageAlt: 'Chiles secos' }, { name: 'Sal' }],
+    })
+
+    expect(detail?.keyIngredients).toEqual([
+      { name: 'Chile', description: null, icon: null, imageUrl: 'https://example.test/chile.jpg', imageAlt: 'Chiles secos' },
+      { name: 'Sal', description: null, icon: null, imageUrl: null, imageAlt: null },
+    ])
+    expect(detail).not.toHaveProperty('cost')
+  })
+})
+
+describe('gastronomia detail query projection', () => {
+  it('does not ask for cost and projects the ingredient image alt text', () => {
+    expect(gastronomiaBySlugQuery).not.toMatch(/\bcost\b/)
+    expect(gastronomiaBySlugQuery).toContain('"imageAlt": image.alt')
   })
 })

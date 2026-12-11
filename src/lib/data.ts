@@ -1,6 +1,7 @@
 import 'server-only'
 import { connection } from 'next/server'
 import { CATEGORY_COLORS, HOME_PREVIEW_LIMITS } from './constants'
+import { readDishTypes, readMinutes, readRange, readSeason, type DishType, type Range, type Season } from './gastronomia'
 import { resolveEventSchedule, EVENT_STATUS, type EventStatus } from './event-schedule'
 
 /**
@@ -120,7 +121,7 @@ export interface GastronomiaListItem {
   imageUrl: string
   imageAlt: string
   priceRange: string | null
-  dishType: string[] | null
+  dishType: DishType[] | null
 }
 
 // --- Detalle de gastronomía ---
@@ -134,17 +135,16 @@ export interface GastronomiaDetail {
   description: PortableTextBlock[] | null
   images: Array<{ url: string; alt: string; asset: { url: string } }>
   descriptionImage: { url: string; alt: string } | null
-  cost: string | null
-  dishType: string[] | null
+  dishType: DishType[] | null
   priceRange: string | null
   origin: string | null
-  season: string | null
+  season: Season | null
   quote: { text: string; author: string } | null
-  preparationTime: string | null
+  preparationTime: Range | null
   difficulty: string | null
-  servings: string | null
-  keyIngredients: Array<{ name: string | null; description: string | null; icon: string | null; imageUrl: string | null }> | null
-  preparationSteps: Array<{ title: string; description: string; duration: string | null }> | null
+  servings: Range | null
+  keyIngredients: Array<{ name: string | null; description: string | null; icon: string | null; imageUrl: string | null; imageAlt: string | null }> | null
+  preparationSteps: Array<{ title: string; description: string; duration: number | null }> | null
   seo: { metaTitle: string | null; metaDescription: string | null; ogImageUrl?: string | null; ogImageAlt?: string | null } | null
 }
 
@@ -283,13 +283,6 @@ function readNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-function readStringArray(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null
-
-  const results = value.filter((item): item is string => typeof item === 'string')
-  return results.length > 0 ? results : null
-}
-
 function readSlug(value: unknown): { current: string } | null {
   if (!isRecord(value)) return null
 
@@ -368,6 +361,7 @@ function normalizeKeyIngredients(value: unknown): GastronomiaDetail['keyIngredie
       description: readString(item.description),
       icon: readString(item.icon),
       imageUrl: readString(item.imageUrl),
+      imageAlt: readString(item.imageAlt),
     }]
   })
 
@@ -388,7 +382,7 @@ function normalizePreparationSteps(value: unknown): GastronomiaDetail['preparati
     return [{
       title,
       description,
-      duration: readString(item.duration),
+      duration: readMinutes(item.duration),
     }]
   })
 
@@ -473,11 +467,11 @@ function normalizeGastronomiaListItem(value: unknown): GastronomiaListItem | nul
     imageUrl,
     imageAlt: readString(value.imageAlt) ?? title,
     priceRange: readString(value.priceRange),
-    dishType: readStringArray(value.dishType),
+    dishType: readDishTypes(value.dishType),
   }
 }
 
-function normalizeGastronomiaDetail(value: unknown): GastronomiaDetail | null {
+export function normalizeGastronomiaDetail(value: unknown): GastronomiaDetail | null {
   if (!isRecord(value)) return null
 
   const _id = readString(value._id)
@@ -499,20 +493,19 @@ function normalizeGastronomiaDetail(value: unknown): GastronomiaDetail | null {
     description: readPortableText(value.description),
     images: normalizeImageList(value.images),
     descriptionImage: normalizeDescriptionImage(value.descriptionImage),
-    cost: readString(value.cost),
-    dishType: readStringArray(value.dishType),
+    dishType: readDishTypes(value.dishType),
     priceRange: readString(value.priceRange),
     origin: readString(value.origin),
-    season: readString(value.season),
+    season: readSeason(value.season),
     quote: isRecord(value.quote)
       ? {
           text: readString(value.quote.text) ?? '',
           author: readString(value.quote.author) ?? '',
         }
       : null,
-    preparationTime: readString(value.preparationTime),
+    preparationTime: readRange(value.preparationTime),
     difficulty: readString(value.difficulty),
-    servings: readString(value.servings),
+    servings: readRange(value.servings),
     keyIngredients: normalizeKeyIngredients(value.keyIngredients),
     preparationSteps: normalizePreparationSteps(value.preparationSteps),
     seo: readSeo(value.seo),

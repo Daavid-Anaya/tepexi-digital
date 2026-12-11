@@ -8,6 +8,7 @@ interface Ingredient {
   description: string | null
   icon: string | null
   imageUrl: string | null
+  imageAlt: string | null
 }
 
 interface KeyIngredientsBentoProps {
@@ -105,7 +106,7 @@ export function KeyIngredientsBento({ ingredients }: KeyIngredientsBentoProps) {
                 <div className="relative w-full" style={{ minHeight: '200px' }}>
                   <Image
                     src={ingredients[3].imageUrl}
-                    alt={ingredients[3].name ?? 'Ingrediente'}
+                    alt={ingredients[3].imageAlt ?? ingredients[3].name ?? 'Ingrediente'}
                     fill
                     sizes="(max-width: 768px) 100vw, 50vw"
                     className="object-cover"

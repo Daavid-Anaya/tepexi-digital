@@ -3,6 +3,7 @@
  * Se usan cuando NEXT_PUBLIC_SANITY_PROJECT_ID no está definido.
  */
 import { TEPEXI_CENTER } from './constants'
+import type { DishType, Range, Season } from './gastronomia'
 
 // ---------------------------------------------------------------------------
 // Funciones auxiliares
@@ -84,17 +85,16 @@ export interface MockGastronomia {
   description: ReturnType<typeof portableTextMulti>
   images: MockImage[]
   descriptionImage: { url: string; alt: string } | null
-  cost: string | null
-  dishType: string[]
+  dishType: DishType[]
   priceRange: string
   origin: string | null
-  season: string | null
+  season: Season | null
   quote: { text: string; author: string } | null
-  preparationTime: string | null
+  preparationTime: Range | null
   difficulty: string | null
-  servings: string | null
-  keyIngredients: Array<{ name: string | null; description: string | null; icon: string | null; imageUrl: string | null }>
-  preparationSteps: Array<{ title: string; description: string; duration: string | null }>
+  servings: Range | null
+  keyIngredients: Array<{ name: string | null; description: string | null; icon: string | null; imageUrl: string | null; imageAlt: string | null }>
+  preparationSteps: Array<{ title: string; description: string; duration: number | null }>
   seo: MockSeo
 }
 
@@ -386,31 +386,30 @@ export const mockGastronomia: MockGastronomia[] = [
       img('mole-caderas-3', 'Ingredientes del mole de caderas', 1200, 800),
     ],
     descriptionImage: { url: 'https://picsum.photos/seed/mole-desc/600/800', alt: 'Detalle del mole de caderas' },
-    cost: '$80–$120 MXN por porción',
-    dishType: ['platillo-tipico'],
+    dishType: ['platos-fuertes'],
     priceRange: 'medio',
     origin: 'Mixteca Poblana, Puebla',
-    season: 'Octubre – Noviembre',
+    season: { allYear: false, startMonth: 10, endMonth: 11 },
     quote: {
       text: 'El mole de caderas no es solo un platillo, es el alma de la Mixteca que regresa cada otoño.',
       author: 'Tradición oral de Tepexi de Rodríguez',
     },
-    preparationTime: '3-4 horas',
+    preparationTime: { min: 180, max: 240 },
     difficulty: 'avanzado',
-    servings: '6-8 personas',
+    servings: { min: 6, max: 8 },
     keyIngredients: [
-      { name: 'Caderas de Chivo Criollo', description: 'La pieza central del platillo. El chivo criollo de la Mixteca se cría en libertad entre mezquites y nopales, lo que le da un sabor inigualable, terroso y concentrado.', icon: 'utensils', imageUrl: null },
-      { name: 'Chile Costeño', description: null, icon: 'grain', imageUrl: null },
-      { name: 'Fuego de Leña', description: null, icon: 'flame', imageUrl: null },
-      { name: null, description: null, icon: null, imageUrl: 'https://picsum.photos/seed/ingredient-mix/600/400' },
-      { name: 'Hierba Santa', description: 'Hoja aromática endémica de la región que aporta un perfume anisado sutil. Se añade en los últimos minutos de cocción para preservar su esencia.', icon: 'leaf', imageUrl: null },
+      { name: 'Caderas de Chivo Criollo', description: 'La pieza central del platillo. El chivo criollo de la Mixteca se cría en libertad entre mezquites y nopales, lo que le da un sabor inigualable, terroso y concentrado.', icon: 'utensils', imageUrl: null, imageAlt: null },
+      { name: 'Chile Costeño', description: null, icon: 'grain', imageUrl: null, imageAlt: null },
+      { name: 'Fuego de Leña', description: null, icon: 'flame', imageUrl: null, imageAlt: null },
+      { name: null, description: null, icon: null, imageUrl: 'https://picsum.photos/seed/ingredient-mix/600/400', imageAlt: 'Mezcla de ingredientes del mole de caderas' },
+      { name: 'Hierba Santa', description: 'Hoja aromática endémica de la región que aporta un perfume anisado sutil. Se añade en los últimos minutos de cocción para preservar su esencia.', icon: 'leaf', imageUrl: null, imageAlt: null },
     ],
     preparationSteps: [
-      { title: 'Selección y limpieza', description: 'Se seleccionan las caderas del chivo criollo, se lavan cuidadosamente y se dejan reposar con sal gruesa y hierbas de monte.', duration: '30 minutos' },
-      { title: 'Tostado de chiles', description: 'Los chiles costeño y guajillo se tuestan en comal de barro a fuego medio hasta que sueltan su aroma, sin quemarse. Se hidratan en agua caliente.', duration: '20 minutos' },
-      { title: 'Preparación del recaudo', description: 'Los chiles hidratados se muelen en molcajete con jitomate asado, ajo y especias hasta obtener una pasta espesa y aromática.', duration: '45 minutos' },
-      { title: 'Cocción lenta', description: 'Las caderas se cocinan a fuego bajo en cazuela de barro con el recaudo, ejotes y chipotles. El fuego debe ser constante pero suave para que la carne se desprenda del hueso.', duration: '2-3 horas' },
-      { title: 'Reposo y servicio', description: 'Se deja reposar 15 minutos fuera del fuego. Se sirve en plato hondo de barro con caldo abundante, hierba santa fresca por encima y tortillas de maíz criollo recién hechas.', duration: '15 minutos' },
+      { title: 'Selección y limpieza', description: 'Se seleccionan las caderas del chivo criollo, se lavan cuidadosamente y se dejan reposar con sal gruesa y hierbas de monte.', duration: 30 },
+      { title: 'Tostado de chiles', description: 'Los chiles costeño y guajillo se tuestan en comal de barro a fuego medio hasta que sueltan su aroma, sin quemarse. Se hidratan en agua caliente.', duration: 20 },
+      { title: 'Preparación del recaudo', description: 'Los chiles hidratados se muelen en molcajete con jitomate asado, ajo y especias hasta obtener una pasta espesa y aromática.', duration: 45 },
+      { title: 'Cocción lenta', description: 'Las caderas se cocinan a fuego bajo en cazuela de barro con el recaudo, ejotes y chipotles. El fuego debe ser constante pero suave para que la carne se desprenda del hueso.', duration: 120 },
+      { title: 'Reposo y servicio', description: 'Se deja reposar 15 minutos fuera del fuego. Se sirve en plato hondo de barro con caldo abundante, hierba santa fresca por encima y tortillas de maíz criollo recién hechas.', duration: 15 },
     ],
     seo: {
       metaTitle: 'Mole de Caderas – Gastronomía Típica de Tepexi de Rodríguez',
@@ -438,8 +437,7 @@ export const mockGastronomia: MockGastronomia[] = [
       img('rest-mixteca-3', 'Cocina tradicional en Restaurante La Mixteca', 1200, 800),
     ],
     descriptionImage: null,
-    cost: 'Menú promedio $120–$180 MXN por persona',
-    dishType: ['restaurante'],
+    dishType: [],
     priceRange: 'medio',
     origin: null,
     season: null,
@@ -474,8 +472,7 @@ export const mockGastronomia: MockGastronomia[] = [
       img('mercado-2', 'Cocinera tradicional en el mercado', 1200, 800),
     ],
     descriptionImage: null,
-    cost: 'Antojitos desde $20 MXN, comida corrida $50–$80 MXN',
-    dishType: ['mercado'],
+    dishType: [],
     priceRange: 'bajo',
     origin: null,
     season: null,
@@ -510,8 +507,7 @@ export const mockGastronomia: MockGastronomia[] = [
       img('mezcal-2', 'Agave silvestre en la Mixteca Poblana', 1200, 800),
     ],
     descriptionImage: null,
-    cost: '$150–$350 MXN por botella 750 ml según productor',
-    dishType: ['bebida'],
+    dishType: ['bebidas'],
     priceRange: 'medio',
     origin: null,
     season: null,
@@ -546,8 +542,7 @@ export const mockGastronomia: MockGastronomia[] = [
       img('tamales-2', 'Preparación de tamales en familia', 1200, 800),
     ],
     descriptionImage: null,
-    cost: '$20–$30 MXN por tamal',
-    dishType: ['platillo-tipico'],
+    dishType: ['antojitos'],
     priceRange: 'bajo',
     origin: null,
     season: null,
