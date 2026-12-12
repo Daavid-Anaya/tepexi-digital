@@ -85,9 +85,18 @@ async function createPlatillo(file: string, dryRun: boolean, deps: CliDeps) {
   // Cada archivo se resuelve (y se lee) una sola vez, aunque varias partes del platillo lo usen.
   // Dos rutas escritas distinto ("./a.jpg" y "a.jpg") que llevan al mismo archivo cuentan como una sola imagen.
   const imageRefs = listPlatilloImages(platillo)
-  const resolvedRefs = imageRefs.map((ref) => resolveImagePath(deps, jsonPath, ref))
-  const imagePaths = [...new Set(resolvedRefs)]
-  const imageIndexOf = (ref: string) => imagePaths.indexOf(resolvedRefs[imageRefs.indexOf(ref)])
+  // Ruta del JSON → archivo resuelto.
+  const pathByRef = new Map(imageRefs.map((ref) => [ref, resolveImagePath(deps, jsonPath, ref)]))
+  // Archivo resuelto → posición en la lista de subida, y la primera ruta del JSON que lo nombró.
+  const uploadIndexByPath = new Map<string, number>()
+  const firstRefByPath = new Map<string, string>()
+  for (const [ref, imagePath] of pathByRef) {
+    if (!uploadIndexByPath.has(imagePath)) {
+      uploadIndexByPath.set(imagePath, uploadIndexByPath.size)
+      firstRefByPath.set(imagePath, ref)
+    }
+  }
+  const imagePaths = [...uploadIndexByPath.keys()]
 
   // Todo lo necesario se pide junto, antes de leer o escribir: el token de escritura solo se exige para escribir.
   requireSanityEnv(deps, { write: !dryRun })
@@ -141,7 +150,7 @@ async function createPlatillo(file: string, dryRun: boolean, deps: CliDeps) {
     deps.stdout('Prueba en seco: el platillo es válido y no se escribió nada.')
     deps.stdout(JSON.stringify(preview, null, 2))
     for (const [index, image] of images.entries()) {
-      deps.stdout(`${describeImage(image)} — ${imageRefs[resolvedRefs.indexOf(imagePaths[index])]}`)
+      deps.stdout(`${describeImage(image)} — ${firstRefByPath.get(imagePaths[index])}`)
     }
     return
   }
@@ -158,7 +167,7 @@ async function createPlatillo(file: string, dryRun: boolean, deps: CliDeps) {
         id,
         makeKey,
         categoryId,
-        imageAssetIds: Object.fromEntries(imageRefs.map((ref) => [ref, assetIds[imageIndexOf(ref)]])),
+        imageAssetIds: Object.fromEntries(imageRefs.map((ref) => [ref, assetIds[uploadIndexByPath.get(pathByRef.get(ref)!)!]])),
       }),
   })
 }

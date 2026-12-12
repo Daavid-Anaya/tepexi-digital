@@ -638,4 +638,14 @@ describe('imágenes repetidas con otra ruta', () => {
     const doc = t.created[0] as { descriptionImage?: { asset: unknown }; images?: { asset: unknown }[] }
     expect(doc.descriptionImage?.asset).toEqual(doc.images?.[0]?.asset)
   })
+
+  it('en --dry-run lista el archivo una sola vez con la primera ruta que lo nombra', async () => {
+    const t = setup({ files: withJson({ ...validPlatillo, descriptionImage: { path: './a.jpg', alt: 'Mole servido' } }) })
+    expect(await runPlatilloCli([JSON_FILE, '--dry-run'], t.deps)).toBe(0)
+    expect(t.out.slice(2)).toEqual([
+      'Imagen: 11 B → 16 B (WebP 80 %) — a.jpg',
+      'Imagen: 11 B → 16 B (WebP 80 %) — b.png',
+      'Imagen: 11 B → 16 B (WebP 80 %) — d.jpg',
+    ])
+  })
 })
