@@ -85,25 +85,29 @@ async function createPlatillo(file: string, dryRun: boolean, deps: CliDeps) {
   // Cada archivo se resuelve (y se lee) una sola vez, aunque varias partes del platillo lo usen.
   // Dos rutas escritas distinto ("./a.jpg" y "a.jpg") que llevan al mismo archivo cuentan como una sola imagen.
   const imageRefs = listPlatilloImages(platillo)
-  // Ruta del JSON → archivo resuelto.
-  const pathByRef = new Map(imageRefs.map((ref) => [ref, resolveImagePath(deps, jsonPath, ref)]))
-  // Archivo resuelto → posición en la lista de subida, y la primera ruta del JSON que lo nombró.
+  // `uploads` tiene un elemento por archivo distinto: su ruta resuelta y la primera ruta del JSON que lo nombró.
+  // `uploadIndexByRef` dice, para cada ruta del JSON, qué elemento de `uploads` le corresponde; se llena para todas
+  // las rutas en este mismo bucle, así que más abajo nunca falta una.
+  const uploads: { path: string; firstRef: string }[] = []
   const uploadIndexByPath = new Map<string, number>()
-  const firstRefByPath = new Map<string, string>()
-  for (const [ref, imagePath] of pathByRef) {
-    if (!uploadIndexByPath.has(imagePath)) {
-      uploadIndexByPath.set(imagePath, uploadIndexByPath.size)
-      firstRefByPath.set(imagePath, ref)
+  const uploadIndexByRef = new Map<string, number>()
+  for (const ref of imageRefs) {
+    const imagePath = resolveImagePath(deps, jsonPath, ref)
+    let index = uploadIndexByPath.get(imagePath)
+    if (index === undefined) {
+      index = uploads.length
+      uploads.push({ path: imagePath, firstRef: ref })
+      uploadIndexByPath.set(imagePath, index)
     }
+    uploadIndexByRef.set(ref, index)
   }
-  const imagePaths = [...uploadIndexByPath.keys()]
 
   // Todo lo necesario se pide junto, antes de leer o escribir: el token de escritura solo se exige para escribir.
   requireSanityEnv(deps, { write: !dryRun })
   // Las imágenes se leen y se convierten antes de consultar a Sanity: un archivo que no se puede convertir se
   // rechaza como entrada inválida.
   const images: ConvertedImage[] = []
-  for (const imagePath of imagePaths) images.push(await loadImage(deps, imagePath))
+  for (const upload of uploads) images.push(await loadImage(deps, upload.path))
 
   const reader = readClientFor(deps)
 
@@ -150,7 +154,7 @@ async function createPlatillo(file: string, dryRun: boolean, deps: CliDeps) {
     deps.stdout('Prueba en seco: el platillo es válido y no se escribió nada.')
     deps.stdout(JSON.stringify(preview, null, 2))
     for (const [index, image] of images.entries()) {
-      deps.stdout(`${describeImage(image)} — ${firstRefByPath.get(imagePaths[index])}`)
+      deps.stdout(`${describeImage(image)} — ${uploads[index].firstRef}`)
     }
     return
   }
@@ -167,7 +171,7 @@ async function createPlatillo(file: string, dryRun: boolean, deps: CliDeps) {
         id,
         makeKey,
         categoryId,
-        imageAssetIds: Object.fromEntries(imageRefs.map((ref) => [ref, assetIds[uploadIndexByPath.get(pathByRef.get(ref)!)!]])),
+        imageAssetIds: Object.fromEntries([...uploadIndexByRef].map(([ref, index]) => [ref, assetIds[index]])),
       }),
   })
 }
