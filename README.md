@@ -174,6 +174,8 @@ Los avisos salen por stderr con el prefijo `Aviso:`. Códigos de salida: `0` = l
 
 > No corras dos cargas a la vez: el control de duplicados no es atómico y dos corridas simultáneas pueden crear el mismo platillo dos veces.
 
+El flujo para armarlo desde textos, recetas o referencias está en la skill del proyecto `.agents/skills/tepexi-platillo/SKILL.md`, y el formato del JSON en `.agents/skills/tepexi-platillo/references/contrato.md`: pedile al agente "subí este platillo" y pasale el material.
+
 ---
 
 ## ✅ Política de CI/CD y auditoría
