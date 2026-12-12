@@ -45,7 +45,6 @@ export const gastronomiaBySlugQuery = defineQuery(`*[_type == "gastronomia" && s
     alt,
     "url": asset->url + "?w=1200&q=80&auto=format&fit=max"
   },
-  cost,
   dishType,
   priceRange,
   origin,
@@ -54,7 +53,7 @@ export const gastronomiaBySlugQuery = defineQuery(`*[_type == "gastronomia" && s
   preparationTime,
   difficulty,
   servings,
-  keyIngredients[] { name, description, icon, "imageUrl": image.asset->url + "?w=400&h=300&q=70&auto=format&fit=crop&crop=center" },
+  keyIngredients[] { name, description, icon, "imageUrl": image.asset->url + "?w=400&h=300&q=70&auto=format&fit=crop&crop=center", "imageAlt": image.alt },
   preparationSteps[] { title, description, duration },
   "seo": {
     "metaTitle": seo.metaTitle,

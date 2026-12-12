@@ -15,7 +15,7 @@ import { DifficultyFlames } from '@/components/gastronomia/DifficultyFlames'
 import { PriceSymbols } from '@/components/gastronomia/PriceSymbols'
 import { KeyIngredientsBento } from '@/components/gastronomia/KeyIngredientsBento'
 import { PreparationTimeline } from '@/components/gastronomia/PreparationTimeline'
-import { DISH_TYPE_LABELS } from '@/components/gastronomia/constants'
+import { DISH_TYPE_LABELS, formatMinuteRange, formatSeason, formatServings } from '@/lib/gastronomia'
 import {
   Utensils,
   Flame,
@@ -73,7 +73,7 @@ export default async function GastronomiaDetailPage({ params }: Props) {
   const heroImageUrl = images[0]?.url ?? HERO_FALLBACK
   const canonicalPath = `/gastronomia/${slug}`
   const dishTypeLabels = item.dishType?.length
-    ? item.dishType.map((t) => DISH_TYPE_LABELS[t] ?? t)
+    ? item.dishType.map((t) => DISH_TYPE_LABELS[t])
     : null
 
   const hasMagazineContent = !!(
@@ -135,7 +135,7 @@ export default async function GastronomiaDetailPage({ params }: Props) {
             {item.season && (
               <p className="flex items-center gap-2 text-white/70 text-sm">
                  <CalendarDays className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                <span>Temporada: {item.season}</span>
+                <span>Temporada: {formatSeason(item.season)}</span>
               </p>
             )}
           </div>
@@ -270,7 +270,7 @@ export default async function GastronomiaDetailPage({ params }: Props) {
                           <dt className="text-[11px] uppercase tracking-widest font-semibold mb-0.5 text-stone">
                             Preparación
                           </dt>
-                          <dd className="text-sm font-medium text-primary">{item.preparationTime}</dd>
+                          <dd className="text-sm font-medium text-primary">{formatMinuteRange(item.preparationTime)}</dd>
                         </div>
                       </div>
                     )}
@@ -284,7 +284,7 @@ export default async function GastronomiaDetailPage({ params }: Props) {
                           <dt className="text-[11px] uppercase tracking-widest font-semibold mb-0.5 text-stone">
                             Porciones
                           </dt>
-                          <dd className="text-sm font-medium text-primary">{item.servings}</dd>
+                          <dd className="text-sm font-medium text-primary">{formatServings(item.servings)}</dd>
                         </div>
                       </div>
                     )}
@@ -298,7 +298,7 @@ export default async function GastronomiaDetailPage({ params }: Props) {
                           <dt className="text-[11px] uppercase tracking-widest font-semibold mb-0.5 text-stone">
                             Temporada
                           </dt>
-                          <dd className="text-sm font-medium text-primary">{item.season}</dd>
+                          <dd className="text-sm font-medium text-primary">{formatSeason(item.season)}</dd>
                         </div>
                       </div>
                     )}
@@ -327,20 +327,6 @@ export default async function GastronomiaDetailPage({ params }: Props) {
                             Origen
                           </dt>
                           <dd className="text-sm font-medium text-primary">{item.origin}</dd>
-                        </div>
-                      </div>
-                    )}
-
-                    {item.cost && (
-                      <div className="flex items-start gap-3">
-                        <div className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 bg-accent/10">
-                          <span className="text-sm font-bold text-accent" aria-hidden="true">$</span>
-                        </div>
-                        <div>
-                          <dt className="text-[11px] uppercase tracking-widest font-semibold mb-0.5 text-stone">
-                            Precio aproximado
-                          </dt>
-                          <dd className="text-sm text-stone leading-snug">{item.cost}</dd>
                         </div>
                       </div>
                     )}

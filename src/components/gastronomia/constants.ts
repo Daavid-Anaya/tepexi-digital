@@ -18,11 +18,3 @@ export const DIFFICULTY_FLAMES: Record<string, number> = {
   medio: 2,
   avanzado: 3,
 }
-
-export const DISH_TYPE_LABELS: Record<string, string> = {
-  'platillo-tipico': 'Platillo Típico',
-  restaurante: 'Restaurante',
-  mercado: 'Mercado',
-  bebida: 'Bebida Regional',
-  antojito: 'Antojito',
-}
