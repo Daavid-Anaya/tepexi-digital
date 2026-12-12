@@ -5,9 +5,9 @@ import {
   findLugar,
   localToInstant,
   parseEventoInput,
-  slugify,
   translateScheduleError,
 } from './evento-draft'
+import { slugify } from './draft-text'
 
 function keys() {
   let next = 0

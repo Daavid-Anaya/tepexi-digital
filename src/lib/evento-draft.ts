@@ -3,7 +3,9 @@
  * La usa `scripts/create-evento.mts` (vía `evento-cli.ts`); no hace red ni lee archivos para poder probarse aislada.
  */
 import { DEFAULT_EVENT_TIMEZONE, validateEventSchedule } from './event-schedule'
-import { markdownToPortableText, type MakeKey, type PortableBlock } from './evento-markdown'
+import { markdownToPortableText, type PortableBlock } from './draft-markdown'
+import { IMAGE_EXTENSIONS, SLUG_PATTERN, isRecord, nonEmptyString, present, unknownKeys } from './draft-input'
+import { findByTitle, normalizeName, slugify, type MakeKey } from './draft-text'
 
 export interface WeeklySlotInput {
   _type: 'weeklySlot'
@@ -41,42 +43,9 @@ const TOP_LEVEL_KEYS = ['title', 'slug', 'description', 'image', 'scheduleType',
 const WEEKLY_KEYS = ['seriesStart', 'seriesEnd', 'slots']
 const SLOT_KEYS = ['weekday', 'startTime', 'endTime', 'endsNextDay']
 const SEO_KEYS = ['metaTitle', 'metaDescription', 'ogImageAlt']
-const IMAGE_EXTENSIONS = /\.(jpe?g|png|webp)$/i
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const SEO_LIMITS = { metaTitle: 60, metaDescription: 160 } as const
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function present(record: Record<string, unknown>, key: string): boolean {
-  return record[key] !== undefined && record[key] !== null
-}
-
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() ? value.trim() : null
-}
-
-function unknownKeys(record: Record<string, unknown>, allowed: string[], prefix = ''): string[] {
-  return Object.keys(record)
-    .filter((key) => record[key] !== undefined && !allowed.includes(key))
-    .map((key) => `Campo desconocido: "${prefix}${key}".`)
-}
-
-/** Normaliza texto para comparar nombres: sin acentos, minúsculas y espacios simples. */
-function normalizeName(value: string): string {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
-}
-
-export function slugify(title: string): string {
-  return normalizeName(title)
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 96)
-    .replace(/-+$/g, '')
-}
 
 function offsetMs(epoch: number, timezone: string): number {
   const name = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'longOffset' })
@@ -404,19 +373,8 @@ export type LugarMatch =
 
 /** Coincidencia exacta única = enlazar; coincidencias parciales o repetidas = preguntar; nada = texto libre. */
 export function findLugar(lugares: LugarOption[], name: string): LugarMatch {
-  const target = normalizeName(name)
-  if (!target) return { status: 'missing' }
-  // Un título que queda vacío al normalizarlo no es un nombre: ni coincide ni "contiene" cualquier cosa.
-  const named = lugares.filter((lugar) => normalizeName(lugar.title))
-  const exact = named.filter((lugar) => normalizeName(lugar.title) === target)
-  if (exact.length === 1) return { status: 'found', lugar: exact[0] }
-  if (exact.length > 1) return { status: 'ambiguous', candidates: exact }
-
-  const partial = named.filter((lugar) => {
-    const title = normalizeName(lugar.title)
-    return title.includes(target) || target.includes(title)
-  })
-  return partial.length ? { status: 'ambiguous', candidates: partial } : { status: 'missing' }
+  const match = findByTitle(lugares, name)
+  return match.status === 'found' ? { status: 'found', lugar: match.match } : match
 }
 
 export interface ExistingEvento {

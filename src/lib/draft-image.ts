@@ -1,6 +1,6 @@
 /**
- * Conversión de la imagen de un evento a WebP antes de subirla a Sanity (S32). Todo ocurre en memoria: no se
- * escribe nada en disco. `scripts/create-evento.mts` la inyecta en la CLI, y los tests de la CLI usan una falsa.
+ * Conversión de imágenes a WebP antes de subirlas a Sanity (S32). Todo ocurre en memoria: no se escribe nada en
+ * disco. Los scripts de carga asistida (`scripts/create-evento.mts`…) la inyectan en su CLI, y los tests usan una falsa.
  */
 import path from 'node:path'
 import sharp, { type Metadata } from 'sharp'
