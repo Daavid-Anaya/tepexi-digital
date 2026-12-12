@@ -1,5 +1,6 @@
 /**
- * Convierte el Markdown reducido de `description` en bloques de Portable Text del schema `evento`.
+ * Convierte el Markdown reducido de un campo de texto largo (p. ej. la `description` de un evento) en bloques de
+ * Portable Text. Lo comparten los scripts de carga asistida (`evento`, `platillo`).
  * Es puro: no hace red ni lee archivos, y recibe `makeKey` para las claves.
  *
  * Sintaxis admitida (todo lo demás es texto):
@@ -15,7 +16,7 @@
  * Un texto que use alguno de esos caracteres como texto (un `*`, un `[`, una `|` al inicio de la línea…) debe escaparlos.
  */
 
-export type MakeKey = () => string
+import type { MakeKey } from './draft-text'
 
 export interface PortableSpan {
   _type: 'span'

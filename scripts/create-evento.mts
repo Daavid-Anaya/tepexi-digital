@@ -45,8 +45,8 @@ if (existsSync(envPath)) process.loadEnvFile(envPath)
 
 const cliModule = new URL('../src/lib/evento-cli.ts', import.meta.url).href
 const { runEventoCli }: typeof import('../src/lib/evento-cli') = await import(cliModule)
-const imageModule = new URL('../src/lib/evento-image.ts', import.meta.url).href
-const { convertToWebp }: typeof import('../src/lib/evento-image') = await import(imageModule)
+const imageModule = new URL('../src/lib/draft-image.ts', import.meta.url).href
+const { convertToWebp }: typeof import('../src/lib/draft-image') = await import(imageModule)
 
 const API_VERSION = '2025-03-01'
 

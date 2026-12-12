@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { runEventoCli, type CliDeps } from './evento-cli'
 import sharp from 'sharp'
-import { convertToWebp, type ConvertedImage } from './evento-image'
+import { convertToWebp, type ConvertedImage } from './draft-image'
 
 const USAGE = [
   'Uso:',

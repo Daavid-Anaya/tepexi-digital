@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { convertToWebp, formatBytes } from './evento-image'
+import { convertToWebp, formatBytes } from './draft-image'
 
 /** Imagen de ruido (difícil de comprimir) en JPEG, generada en memoria. */
 async function noisyJpeg(width: number, height: number, orientation?: number) {
