@@ -1,6 +1,6 @@
 /**
- * Convierte el Markdown reducido de un campo de texto largo (p. ej. la `description` de un evento) en bloques de
- * Portable Text. Lo comparten los scripts de carga asistida (`evento`, `platillo`).
+ * Convierte el Markdown reducido de un campo de texto largo (p. ej. la `description` de un evento o la `introduction`
+ * de un platillo) en bloques de Portable Text. Lo comparten los scripts de carga asistida de eventos (`evento-cli.ts`) y de platillos (`platillo-cli.ts`).
  * Es puro: no hace red ni lee archivos, y recibe `makeKey` para las claves.
  *
  * Sintaxis admitida (todo lo demás es texto):

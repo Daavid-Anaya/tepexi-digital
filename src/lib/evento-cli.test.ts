@@ -433,6 +433,35 @@ describe('fallos al escribir (S24)', () => {
     expect(t.out).toEqual([])
   })
 
+  it('(d) con una imagen nueva y un fallo al crear, el orden es lugares → eventos → escritor → SHA-1 → subida → crear → borrador → referencias → borrado', async () => {
+    const t = setup({ createError: new Error('boom') })
+    expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)
+    const queries = [...t.queries]
+    const order = t.calls.map((call) => {
+      if (call !== 'fetch') return call
+      const query = queries.shift() ?? ''
+      if (query.includes('_type == "lugar"')) return 'lugares'
+      if (query.includes('_type == "evento"')) return 'eventos'
+      if (query.includes('sanity.imageAsset')) return 'sha1'
+      if (query.includes('_id == $id')) return 'borrador'
+      if (query.includes('references($assetId)')) return 'referencias'
+      return `consulta desconocida: ${query}`
+    })
+    expect(order).toEqual(['readBytes', 'lugares', 'eventos', 'sha1', 'upload', 'create', 'borrador', 'referencias', 'delete'])
+    // El cliente de escritura se crea después de las lecturas previas y antes de la búsqueda por SHA-1.
+    expect(t.factories.write).toEqual([{ projectId: 'proj', dataset: 'prod', token: 'write-token-456' }])
+    expect(t.fetches.map((f) => f.params)).toEqual([
+      undefined,
+      undefined,
+      { sha1: SHA1_OF_FLYER },
+      { id: 'drafts.uuid-1' },
+      { assetId: ASSET_ID },
+    ])
+    expect(t.deleted).toEqual([ASSET_ID])
+    expect(t.err).toEqual([`La imagen subida (${ASSET_ID}) se borró.`, 'Error de Sanity: boom'])
+    expect(t.out).toEqual([])
+  })
+
   it('(d) si el borrado falla, dice que la imagen quedó sin usar en Sanity', async () => {
     const t = setup({ createError: new Error('boom'), deleteError: new Error('sin permiso') })
     expect(await runEventoCli([JSON_FILE], t.deps)).toBe(2)

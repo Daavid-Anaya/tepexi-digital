@@ -1,5 +1,5 @@
 /**
- * Piezas compartidas por las líneas de comandos de carga asistida (`evento-cli.ts`, `platillo-cli.ts`…): crean un
+ * Piezas compartidas por las líneas de comandos de carga asistida (`evento-cli.ts` y `platillo-cli.ts`): crean un
  * documento en Sanity como BORRADOR y nunca publican. Todo lo que toca el mundo exterior (clientes de Sanity,
  * archivos, salida, entorno) entra por `CliDeps`, así que se prueba con dependencias falsas y sin red.
  *
@@ -7,7 +7,7 @@
  * para leer. Una creación real exige además SANITY_API_WRITE_TOKEN (rol Editor), que solo se usa para escribir.
  *
  * Códigos de salida: 0 = listo; 1 = el JSON no pasa la validación, el documento está duplicado o una referencia es
- * ambigua; 2 = uso incorrecto, configuración faltante o error de Sanity (también cuando falla la creación y el
+ * ambigua o no existe; 2 = uso incorrecto, configuración faltante o error de Sanity (también cuando falla la creación y el
  * borrador no existe).
  */
 import { createHash, randomUUID } from 'node:crypto'
@@ -93,7 +93,7 @@ export function idGenerators(deps: Pick<CliDeps<unknown>, 'makeKey' | 'makeId'>)
 }
 
 /** Exige las variables de lectura y, si se va a escribir, también la de escritura (se piden juntas, antes de actuar). */
-export function requireSanityEnv(deps: Pick<CliDeps<unknown>, 'env'>, write: boolean) {
+export function requireSanityEnv(deps: Pick<CliDeps<unknown>, 'env'>, { write }: { write: boolean }) {
   const names = write ? [...READ_VARIABLES, ...WRITE_VARIABLES] : READ_VARIABLES
   const missing = names.filter((name) => !deps.env[name])
   if (missing.length) throw new CliError(`Faltan variables en .env.local: ${missing.join(', ')}.`)

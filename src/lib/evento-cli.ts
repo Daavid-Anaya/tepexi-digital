@@ -55,7 +55,7 @@ function usage(): never {
 }
 
 async function listLugares(deps: CliDeps) {
-  requireSanityEnv(deps, false)
+  requireSanityEnv(deps, { write: false })
   const lugares = await readClientFor(deps).fetch<LugarOption[]>(LUGARES_QUERY)
   deps.stdout(lugares.map((lugar) => `- ${lugar.title}`).join('\n') || '(no hay lugares publicados)')
 }
@@ -75,7 +75,7 @@ async function createEvento(file: string, dryRun: boolean, deps: CliDeps) {
   const imagePath = evento.image ? resolveImagePath(deps, jsonPath, evento.image.path) : null
 
   // Todo lo necesario se pide junto, antes de leer o escribir: el token de escritura solo se exige para escribir.
-  requireSanityEnv(deps, !dryRun)
+  requireSanityEnv(deps, { write: !dryRun })
   // La imagen se lee y se convierte antes de consultar a Sanity: un archivo que no se puede convertir se rechaza
   // como entrada inválida.
   const image: ConvertedImage | undefined = imagePath ? await loadImage(deps, imagePath) : undefined

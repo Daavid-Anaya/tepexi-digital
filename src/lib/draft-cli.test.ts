@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { createDraftWithImages, type ReadClient, type WriteClient } from './draft-cli'
+import { CliError, createDraftWithImages, requireSanityEnv, type ReadClient, type WriteClient } from './draft-cli'
 import type { ConvertedImage } from './draft-image'
 
 interface Doc {
@@ -121,5 +121,37 @@ describe('createDraftWithImages', () => {
     const s = setup({ createError: new Error('boom') })
     await expect(s.run(['uno', 'uno'])).rejects.toThrow('boom')
     expect(s.deleted).toEqual(['image-uno'])
+  })
+})
+
+describe('requireSanityEnv', () => {
+  const READ = { NEXT_PUBLIC_SANITY_PROJECT_ID: 'proj', NEXT_PUBLIC_SANITY_DATASET: 'prod', SANITY_API_READ_TOKEN: 'read' }
+  const failure = (run: () => void): CliError | null => {
+    try {
+      run()
+    } catch (error) {
+      expect(error).toBeInstanceOf(CliError)
+      return error as CliError
+    }
+    return null
+  }
+
+  it('con { write: false } solo exige las variables de lectura', () => {
+    expect(failure(() => requireSanityEnv({ env: READ }, { write: false }))).toBeNull()
+    const error = failure(() => requireSanityEnv({ env: {} }, { write: false }))
+    expect(error?.code).toBe(2)
+    expect(error?.message).toBe(
+      'Faltan variables en .env.local: NEXT_PUBLIC_SANITY_PROJECT_ID, NEXT_PUBLIC_SANITY_DATASET, SANITY_API_READ_TOKEN.',
+    )
+  })
+
+  it('con { write: true } exige además el token de escritura, en un solo mensaje', () => {
+    expect(failure(() => requireSanityEnv({ env: { ...READ, SANITY_API_WRITE_TOKEN: 'write' } }, { write: true }))).toBeNull()
+    const onlyWrite = failure(() => requireSanityEnv({ env: READ }, { write: true }))
+    expect(onlyWrite?.code).toBe(2)
+    expect(onlyWrite?.message).toBe('Faltan variables en .env.local: SANITY_API_WRITE_TOKEN.')
+    expect(failure(() => requireSanityEnv({ env: { SANITY_API_READ_TOKEN: 'read' } }, { write: true }))?.message).toBe(
+      'Faltan variables en .env.local: NEXT_PUBLIC_SANITY_PROJECT_ID, NEXT_PUBLIC_SANITY_DATASET, SANITY_API_WRITE_TOKEN.',
+    )
   })
 })
