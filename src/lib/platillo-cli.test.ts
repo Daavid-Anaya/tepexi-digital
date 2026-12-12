@@ -628,3 +628,14 @@ describe('script real', () => {
     expect(result.status).toBe(2)
   }, 30_000)
 })
+
+describe('imágenes repetidas con otra ruta', () => {
+  it('una misma imagen escrita como "./a.jpg" y "a.jpg" se lee y se sube una sola vez', async () => {
+    const t = setup({ files: withJson({ ...validPlatillo, descriptionImage: { path: './a.jpg', alt: 'Mole servido' } }) })
+    expect(await runPlatilloCli([JSON_FILE], t.deps)).toBe(0)
+    const filenames = t.uploads.map((upload) => upload.filename)
+    expect(filenames).toEqual([...new Set(filenames)])
+    const doc = t.created[0] as { descriptionImage?: { asset: unknown }; images?: { asset: unknown }[] }
+    expect(doc.descriptionImage?.asset).toEqual(doc.images?.[0]?.asset)
+  })
+})
