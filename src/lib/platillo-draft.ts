@@ -105,9 +105,14 @@ const RANGE_KEYS = ['min', 'max']
 const SEASON_KEYS = ['allYear', 'startMonth', 'endMonth']
 const QUOTE_KEYS = ['text', 'author']
 const SEO_KEYS = ['metaTitle', 'metaDescription', 'ogImageAlt']
+/** Largo máximo de título y descripción SEO: espeja los avisos (`warning`) del Studio en `src/sanity/schemas/gastronomia.ts`. */
 const SEO_LIMITS = { metaTitle: 60, metaDescription: 160 } as const
+/** Tarjetas de la cuadrícula de ingredientes: espeja el diseño de `src/components/gastronomia/KeyIngredientsBento.tsx`. */
 const GRID_CARDS = 5
+/** Posición (desde 1) de la tarjeta de tipo imagen en esa cuadrícula: la 4.ª usa la imagen del ingrediente. */
 const IMAGE_CARD = 4
+/** Largo máximo del slug: espeja `slug.options.maxLength` del schema de gastronomía (`slugify` también recorta a 96). */
+const SLUG_MAX_LENGTH = 96
 
 const PATH_REQUIRED = 'es obligatorio (ruta del archivo)'
 const PATH_EXTENSION = 'debe ser .jpg, .jpeg, .png o .webp'
@@ -406,7 +411,7 @@ export function parsePlatilloInput(raw: unknown, { makeKey }: ParseOptions): Par
   let slug = title ? slugify(title) : ''
   if (present(raw, 'slug')) {
     const custom = typeof raw.slug === 'string' ? raw.slug.trim() : ''
-    if (!SLUG_PATTERN.test(custom) || custom.length > 96) {
+    if (!SLUG_PATTERN.test(custom) || custom.length > SLUG_MAX_LENGTH) {
       errors.push('"slug" solo admite minúsculas, números y guiones (ej. mole-de-caderas).')
     } else {
       slug = custom

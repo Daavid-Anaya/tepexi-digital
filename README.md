@@ -69,9 +69,9 @@ Copiá `.env.example` a `.env.local` para desarrollo. Variables usadas por runti
 |----------|-----------|-----|
 | `NEXT_PUBLIC_SANITY_PROJECT_ID` | Sí | Proyecto de Sanity para contenido público |
 | `NEXT_PUBLIC_SANITY_DATASET` | Sí | Dataset de Sanity |
-| `SANITY_API_READ_TOKEN` | Según flujo | Lectura server-side / draft data. `pnpm evento:create` lee con este token (lugares, duplicados, `--dry-run`, `--list-lugares`) |
+| `SANITY_API_READ_TOKEN` | Según flujo | Lectura server-side / draft data. `pnpm evento:create` lee con este token (lugares, duplicados, `--dry-run`, `--list-lugares`); `pnpm platillo:create` también (categorías, duplicados, `--dry-run`, `--list-categorias`) |
 | `SANITY_API_BROWSER_TOKEN` | Según flujo | Draft mode browser-safe token |
-| `SANITY_API_WRITE_TOKEN` | Solo local | Solo para escribir con `pnpm evento:create` (subir la imagen, crear el borrador y borrar la imagen recién subida si la creación falla y nadie la usa); no se pide en `--dry-run` ni en `--list-lugares`. Token con rol Editor, solo en `.env.local`; nunca en Vercel |
+| `SANITY_API_WRITE_TOKEN` | Solo local | Solo para escribir con `pnpm evento:create` o `pnpm platillo:create` (subir las imágenes, crear el borrador y borrar las imágenes recién subidas si la creación falla y nadie las usa); no se pide en `--dry-run` ni en `--list-lugares` / `--list-categorias`. Token con rol Editor, solo en `.env.local`; nunca en Vercel |
 | `SANITY_DRAFT_SECRET` | Sí | Habilitar `/api/draft-mode/enable` |
 | `SANITY_REVALIDATE_SECRET` | Sí | Validar webhook de Sanity hacia `/api/revalidate` |
 | `RESEND_API_KEY` | Sí | Envío del formulario de contacto |
@@ -123,7 +123,7 @@ src/
 | Tipo | Descripción |
 |------|-------------|
 | `lugar` | Puntos de interés con imágenes, descripción y coordenadas |
-| `gastronomia` | Platillos y establecimientos locales |
+| `gastronomia` | Platillos y establecimientos locales (carga asistida con `pnpm platillo:create`) |
 | `servicio` | Servicios disponibles para visitantes |
 | `evento` | Agenda de eventos con fecha y lugar |
 | `categoria` | Taxonomía transversal del contenido |
@@ -150,6 +150,29 @@ La `description` del JSON acepta un Markdown reducido que el script convierte a 
 El flujo para armarlo desde un flyer o un post está en la skill del proyecto `.agents/skills/tepexi-evento/SKILL.md`, y el formato del JSON en `.agents/skills/tepexi-evento/references/contrato.md`: pedile al agente "subí este evento" y adjuntá el material.
 
 Antes del primer uso, creá el token de escritura: en [sanity.io/manage](https://www.sanity.io/manage), entrá al proyecto, abrí **API → Tokens → Add API token**, elegí el permiso **Editor** y guardalo como `SANITY_API_WRITE_TOKEN` en `.env.local`.
+
+### Carga asistida de platillos
+
+`scripts/create-platillo.mts` crea un platillo (`gastronomia`) **como borrador** a partir de un JSON; se publica desde el Studio. Valida el JSON completo con las mismas reglas que el Studio (todos los errores juntos), resuelve la categoría por nombre entre las categorías de gastronomía publicadas, rechaza duplicados (mismo slug, o mismo título sin importar acentos, mayúsculas ni espacios repetidos) y sube todas las imágenes. Usa los mismos tokens y la misma conversión automática a WebP que `pnpm evento:create` (ver arriba); cada archivo se lee, convierte y sube una sola vez aunque varias partes del platillo lo usen.
+
+```bash
+pnpm platillo:create --list-categorias          # nombres exactos de las categorías de gastronomía publicadas
+pnpm platillo:create platillo.json --dry-run    # valida sin escribir y muestra el borrador y las imágenes
+pnpm platillo:create platillo.json              # crea el borrador e imprime el enlace al Studio
+```
+
+Resumen del JSON (las rutas de imagen son relativas al JSON; `.jpg`, `.jpeg`, `.png` o `.webp`):
+
+- Obligatorios: `title` y `category` (el nombre de la categoría, tal como lo muestra `--list-categorias`). `slug` es opcional (se deriva del título; máximo 96 caracteres).
+- Texto: `introduction` y `description` en el mismo Markdown reducido que la descripción de un evento; `origin`, `priceRange` (`"$"`, `"$$"` o `"$$$"`), `difficulty` (`facil`, `medio` o `avanzado`) y `dishType` (lista de `antojitos`, `caldos-sopas`, `platos-fuertes`, `bebidas`, `postres-dulces`).
+- Imágenes: `images` (galería; cada una con `path` y `alt`, o `decorative: true`), `descriptionImage` (`path` y `alt`) y, en cada ingrediente, `image` (`path` y `alt`). La primera imagen de la galería también es la imagen para redes (`seo.ogImage`, sin subirla otra vez); su texto alternativo es el de la imagen, o `seo.ogImageAlt` si se indica (sin galería es un error).
+- `keyIngredients`: lista de `{ name, description?, icon?, image? }` con `icon` de `utensils`, `flame`, `leaf` o `grain`. La página espera 5 tarjetas y la 4.ª es de tipo imagen; si no se cumple, el script avisa pero crea el borrador.
+- `preparationSteps`: lista de `{ title, description, durationMinutes? }` (minutos enteros).
+- Formatos estructurados: `preparationTime` (minutos) y `servings` son `{ "min", "max"? }` con enteros positivos; `season` es `{ "allYear": true }` o `{ "startMonth", "endMonth" }` (meses de 1 a 12); `quote` es `{ "text", "author" }`; `seo` admite `metaTitle` (≤ 60 caracteres), `metaDescription` (≤ 160) y `ogImageAlt` (pasar el límite solo avisa).
+
+Los avisos salen por stderr con el prefijo `Aviso:`. Códigos de salida: `0` = listo; `1` = el platillo no pasa la validación, está duplicado, la categoría no existe (el error lista las disponibles) o es ambigua, o falta un archivo de imagen o no se puede convertir; `2` = uso incorrecto, faltan variables en `.env.local` (`Faltan variables en .env.local: ...`) o falló Sanity. El token de escritura solo se pide en una creación real, no en `--dry-run` ni en `--list-categorias`. Si la creación falla después de subir imágenes, la limpieza es la misma que la de eventos: solo borra imágenes recién subidas que nadie usa y nunca una que Sanity ya tuviera.
+
+> No corras dos cargas a la vez: el control de duplicados no es atómico y dos corridas simultáneas pueden crear el mismo platillo dos veces.
 
 ---
 

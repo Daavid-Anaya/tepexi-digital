@@ -98,6 +98,23 @@ describe('parsePlatilloInput: título, slug y categoría', () => {
     }
   })
 
+  it('un título larguísimo deriva un slug de 96 caracteres como máximo, válido y sin guion final', () => {
+    const pattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+    // Palabras de 7 letras: el carácter 96 cae justo en un guion, que no debe quedar al final.
+    const title = 'abcdefg '.repeat(20)
+    const { slug } = parseOk({ title, category: 'Postres' }).platillo
+    expect(slug.length).toBeLessThanOrEqual(96)
+    expect(slug).toMatch(pattern)
+    expect(slug.endsWith('-')).toBe(false)
+    expect(slug).toBe('abcdefg-'.repeat(11) + 'abcdefg')
+    // Una sola palabra enorme se corta exactamente en 96.
+    expect(parseOk({ title: 'a'.repeat(200), category: 'Postres' }).platillo.slug).toBe('a'.repeat(96))
+    // El corte justo antes de un guion también se limpia.
+    const cut = parseOk({ title: `${'a'.repeat(95)} ${'b'.repeat(10)}`, category: 'Postres' }).platillo.slug
+    expect(cut).toBe('a'.repeat(95))
+    expect(cut).toMatch(pattern)
+  })
+
   it('pide un slug cuando el título no genera ninguno', () => {
     expect(parseErrors({ title: '¡¡¡', category: 'Postres' })).toEqual(['El título no genera un slug válido; indicá "slug".'])
     expect(parseOk({ title: '¡¡¡', category: 'Postres', slug: 'postre' }).platillo.slug).toBe('postre')
