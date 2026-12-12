@@ -2,12 +2,11 @@ import { defineType, defineField } from 'sanity'
 import { BasketIcon } from '@sanity/icons'
 import {
   DISH_TYPES,
+  isDishType,
   MONTH_OPTIONS,
   validateRange,
   validateSeason,
 } from '../../lib/gastronomia'
-
-const DISH_TYPE_VALUES: readonly string[] = DISH_TYPES.map((type) => type.value)
 
 function rangeFields(unit: string) {
   return [
@@ -230,7 +229,7 @@ export const gastronomia = defineType({
       validation: (rule) =>
         rule.unique().custom((value) => {
           const invalid = Array.isArray(value)
-            ? value.filter((item) => typeof item !== 'string' || !DISH_TYPE_VALUES.includes(item))
+            ? value.filter((item) => !isDishType(item))
             : []
 
           return invalid.length === 0 ? true : 'Elige solo tipos de la lista.'

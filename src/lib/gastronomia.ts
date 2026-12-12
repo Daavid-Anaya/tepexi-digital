@@ -39,7 +39,8 @@ const MONTH_NAMES = [
 
 export const MONTH_OPTIONS = MONTH_NAMES.map((title, index) => ({ title, value: index + 1 }))
 
-const EN_DASH = ' – '
+// Separa los extremos de un rango: guion medio con un espacio a cada lado.
+const RANGE_SEPARATOR = ' – '
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -59,13 +60,17 @@ function isMonth(value: unknown): value is number {
 
 const DISH_TYPE_VALUES: readonly string[] = DISH_TYPES.map((type) => type.value)
 
+export function isDishType(value: unknown): value is DishType {
+  return typeof value === 'string' && DISH_TYPE_VALUES.includes(value)
+}
+
 export function readDishTypes(value: unknown): DishType[] | null {
   if (!Array.isArray(value)) return null
 
   const results: DishType[] = []
   for (const item of value) {
-    if (typeof item === 'string' && DISH_TYPE_VALUES.includes(item) && !results.includes(item as DishType)) {
-      results.push(item as DishType)
+    if (isDishType(item) && !results.includes(item)) {
+      results.push(item)
     }
   }
 
@@ -121,7 +126,7 @@ export function formatMinuteRange(range: Range): string {
     return `${range.min}-${plural(range.max, 'minuto', 'minutos')}`
   }
 
-  return `${formatMinutes(range.min)}${EN_DASH}${formatMinutes(range.max)}`
+  return `${formatMinutes(range.min)}${RANGE_SEPARATOR}${formatMinutes(range.max)}`
 }
 
 export function formatServings(range: Range): string {
@@ -136,7 +141,7 @@ export function formatSeason(season: Season): string {
   const start = MONTH_NAMES[season.startMonth - 1]
   const end = MONTH_NAMES[season.endMonth - 1]
 
-  return start === end ? start : `${start}${EN_DASH}${end}`
+  return start === end ? start : `${start}${RANGE_SEPARATOR}${end}`
 }
 
 // ---------------------------------------------------------------------------

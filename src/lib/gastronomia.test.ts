@@ -6,6 +6,7 @@ import {
   formatMinutes,
   formatSeason,
   formatServings,
+  isDishType,
   readDishTypes,
   readMinutes,
   readRange,
@@ -30,6 +31,12 @@ describe('dish types', () => {
       bebidas: 'Bebidas Tradicionales',
       'postres-dulces': 'Postres y Dulces',
     })
+  })
+
+  it('recognizes only the five values', () => {
+    expect(isDishType('postres-dulces')).toBe(true)
+    expect(isDishType('pan-dulces')).toBe(false)
+    expect(isDishType(3)).toBe(false)
   })
 
   it('drops the retired values and anything unknown', () => {
