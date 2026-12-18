@@ -1,9 +1,9 @@
 import type { StaticMetadataOptions } from '@/lib/metadata'
 
 /**
- * Title and description of each fixed page. Titles get the ` | siteName` suffix
- * (except the home page) and must stay within SOCIAL_TITLE_MAX with it;
- * descriptions must stay within SOCIAL_DESCRIPTION_MAX. metadata.test.ts checks both.
+ * Título y descripción de cada página fija. Los títulos llevan el sufijo ` | siteName`
+ * (salvo la portada) y, con él, no deben pasar de SOCIAL_TITLE_MAX; las descripciones
+ * no deben pasar de SOCIAL_DESCRIPTION_MAX. metadata.test.ts comprueba ambos límites.
  */
 export const STATIC_PAGE_SEO = {
   home: {

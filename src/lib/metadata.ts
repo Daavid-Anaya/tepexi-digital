@@ -15,16 +15,16 @@ interface SlugEntityForMeta {
   } | null
 }
 
-/** Longest title social previews and Google show without truncating it. */
+/** Largo máximo de un título para que Google y las vistas previas al compartir no lo recorten. */
 export const SOCIAL_TITLE_MAX = 60
-/** Longest description social previews show whole, especially on mobile. */
+/** Largo máximo de una descripción para que las vistas previas la muestren completa, sobre todo en móvil. */
 export const SOCIAL_DESCRIPTION_MAX = 125
 
 export interface StaticMetadataOptions {
   description: string
   path: string
   title: string
-  /** Render the title as is, without the root layout's `| siteName` template. */
+  /** Muestra el título tal cual, sin la plantilla `| siteName` del layout raíz. */
   absoluteTitle?: boolean
 }
 
@@ -78,9 +78,9 @@ function resolveImage(
 }
 
 /**
- * Builds the metadata of a fixed page with its own Open Graph and Twitter card.
- * Next.js replaces the root layout's `openGraph` and `twitter` objects whole,
- * so the site name, locale and default image are repeated here.
+ * Arma los metadatos de una página fija con su propia tarjeta de Open Graph y de Twitter.
+ * Next.js reemplaza completos los objetos `openGraph` y `twitter` del layout raíz,
+ * por eso acá se repiten el nombre del sitio, el idioma y la imagen por defecto.
  */
 export function buildStaticPageMetadata(
   { title, description, path, absoluteTitle = false }: StaticMetadataOptions,
@@ -134,7 +134,7 @@ export function buildSlugMetadata(
   const image = resolveImage(entity, options)
 
   return {
-    // A Sanity metaTitle is already written for search results: skip the `| siteName` template.
+    // El metaTitle de Sanity ya está escrito para los buscadores: no se le agrega la plantilla `| siteName`.
     title: metaTitle ? { absolute: metaTitle } : title,
     description,
     alternates: { canonical: canonicalPath },
