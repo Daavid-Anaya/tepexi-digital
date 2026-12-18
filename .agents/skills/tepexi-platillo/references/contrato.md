@@ -35,7 +35,7 @@ Reglas de formato:
 - **Tipo de platillo**: elegí los valores que describen el platillo (puede ser más de uno). Si ninguno aplica con claridad, preguntá.
 - **Precio y dificultad**: solo si la fuente los dice; no los estimes.
 - **Ingredientes clave**: la página los muestra en una cuadrícula de **5 tarjetas**, y la 4.ª es de tipo imagen (usa la imagen del ingrediente). Con otra cantidad, o sin imagen en el 4.º, el script avisa pero crea el borrador; contáselo al usuario y no inventes ingredientes ni imágenes. Elegí los ingredientes clave que las fuentes destacan, no toda la lista de la receta. `icon` solo si ayuda; si falta, la página usa uno por defecto.
-- **SEO** (opcional): `metaTitle` de hasta 60 caracteres y `metaDescription` de hasta 160 (pasarse solo avisa).
+- **SEO** (opcional): `metaTitle` de hasta 60 caracteres y `metaDescription` de hasta 125, el largo que muestran completo las vistas previas al compartir (pasarse solo avisa).
 
 ### Errores de validación frecuentes
 
