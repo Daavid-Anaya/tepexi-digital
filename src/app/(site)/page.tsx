@@ -9,16 +9,14 @@ import { EventCard } from '@/components/events/EventCard'
 import { EventScheduleRefresh } from '@/components/events/EventScheduleRefresh'
 import { getFeaturedLugaresForHome, getLatestGastronomiaForHome, getUpcomingEventosPreview, getSettings } from '@/lib/data'
 import { buildStaticPageMetadata } from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import type { PlaceCardProps, EventCardProps } from '@/types'
 
 export const revalidate = 3600
 
-export const metadata: Metadata = buildStaticPageMetadata({
-  title: 'Tepexi de Rodríguez — Turismo, Cultura y Gastronomía',
-  description:
-    'Descubre qué hacer en Tepexi de Rodríguez, Puebla: atractivos turísticos, gastronomía local, eventos, rutas, direcciones y mapa turístico de la Mixteca Poblana.',
-  path: '/',
-})
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticPageMetadata(STATIC_PAGE_SEO.home, await getSettings())
+}
 
 export default async function HomePage() {
   // F-19/F-20: usa consultas dedicadas para el inicio que obtienen solo lo que la página necesita.

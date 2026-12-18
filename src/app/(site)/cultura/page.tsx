@@ -6,16 +6,16 @@ import { Palette, Crown, Route, ShieldUser, Users, ChevronDown, Hand, Gem } from
 export const revalidate = 86400
 import { Container } from '@/components/ui/Container'
 import { Card } from '@/components/ui/Card'
+import { getSettings } from '@/lib/data'
 import { buildStaticPageMetadata } from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import { PageHero, PageHeroBreadcrumb, PageHeroHeader, PageHeroStats } from '@/components/ui/PageHero'
 import { SectionHeader } from '@/components/ui/SectionHeader'
 import { SANITY_CDN_BASE, HERO_FALLBACKS, CATEGORY_COLORS } from '@/lib/constants'
 
-export const metadata: Metadata = buildStaticPageMetadata({
-  title: 'Cultura',
-  description: 'Conoce la historia, tradiciones e identidad cultural de Tepexi de Rodríguez, Puebla, antes de tu visita turística por la Mixteca Poblana.',
-  path: '/cultura',
-})
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticPageMetadata(STATIC_PAGE_SEO.cultura, await getSettings())
+}
 
 // ─── Datos ───
 // NOTA: esta página es estática a propósito (aún no hay un schema de Sanity para "cultura").

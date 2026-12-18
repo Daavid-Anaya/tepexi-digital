@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { Map, MapPin, Utensils, Palette, ConciergeBell, ExternalLink, Info, type LucideIcon } from 'lucide-react'
-import { getAllMapMarkers } from '@/lib/data'
+import { getAllMapMarkers, getSettings } from '@/lib/data'
 import type { MapMarker } from '@/types'
 import { getMapMarkerRoute } from '@/lib/map-marker-route'
 
@@ -10,14 +10,13 @@ export const revalidate = 3600
 import { Container } from '@/components/ui/Container'
 import DynamicLeafletMap from '@/components/map/DynamicLeafletMap'
 import { buildStaticPageMetadata } from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import { PageHero, PageHeroBreadcrumb, PageHeroHeader } from '@/components/ui/PageHero'
 import { TEPEXI_CENTER, HERO_FALLBACKS, CATEGORY_COLORS } from '@/lib/constants'
 
-export const metadata: Metadata = buildStaticPageMetadata({
-  title: 'Mapa Interactivo',
-  description: 'Usa el mapa turístico de Tepexi de Rodríguez, Puebla, para ubicar atractivos, servicios, gastronomía y puntos clave del municipio.',
-  path: '/mapa',
-})
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticPageMetadata(STATIC_PAGE_SEO.mapa, await getSettings())
+}
 
 interface LegendCategory {
   label: string

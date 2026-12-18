@@ -152,14 +152,14 @@ export const lugar = defineType({
           name: 'metaTitle',
           title: 'Meta título',
           type: 'string',
-          validation: (rule) => rule.max(60).warning('Keep SEO titles at or below 60 characters.'),
+          validation: (rule) => rule.max(60).warning('Keep SEO titles at or below 60 characters; they are shown without the site name suffix.'),
         }),
         defineField({
           name: 'metaDescription',
           title: 'Meta descripción',
           type: 'text',
           rows: 3,
-          validation: (rule) => rule.max(160).warning('Keep meta descriptions at or below 160 characters.'),
+          validation: (rule) => rule.max(125).warning('Keep meta descriptions at or below 125 characters so social previews show them whole.'),
         }),
         defineField({
           name: 'ogImage',

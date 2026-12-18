@@ -1,22 +1,21 @@
 import type { Metadata } from 'next'
 import { CalendarDays } from 'lucide-react'
-import { getUpcomingEventos } from '@/lib/data'
+import { getUpcomingEventos, getSettings } from '@/lib/data'
 
 import { Container } from '@/components/ui/Container'
 import { EventCard } from '@/components/events/EventCard'
 import { EventScheduleRefresh } from '@/components/events/EventScheduleRefresh'
 import type { EventCardProps } from '@/types'
 import { buildStaticPageMetadata } from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import { PageHero, PageHeroBreadcrumb, PageHeroHeader, PageHeroStats } from '@/components/ui/PageHero'
 import { HERO_FALLBACKS } from '@/lib/constants'
 
 export const revalidate = 3600
 
-export const metadata: Metadata = buildStaticPageMetadata({
-  title: 'Agenda de Eventos',
-  description: 'Consulta la agenda turística y cultural de Tepexi de Rodríguez, Puebla, con fechas, sedes y actividades para planear tu visita.',
-  path: '/agenda',
-})
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticPageMetadata(STATIC_PAGE_SEO.agenda, await getSettings())
+}
 
 export default async function AgendaPage() {
   const data = await getUpcomingEventos()

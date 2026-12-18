@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { MapPin } from 'lucide-react'
-import { getAllLugares } from '@/lib/data'
+import { getAllLugares, getSettings } from '@/lib/data'
 
 // F-21: ISR — las páginas de listado se revalidan cada hora para que las nuevas entradas aparezcan sin un redeploy completo.
 export const revalidate = 3600
@@ -9,14 +9,13 @@ import { CategoryNav, type CategoryNavItem } from '@/components/places/CategoryN
 import { CategorySection } from '@/components/places/CategorySection'
 import type { PlaceCardProps } from '@/types'
 import { buildStaticPageMetadata } from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import { PageHero, PageHeroBreadcrumb, PageHeroHeader, PageHeroStats } from '@/components/ui/PageHero'
 import { HERO_FALLBACKS } from '@/lib/constants'
 
-export const metadata: Metadata = buildStaticPageMetadata({
-  title: 'Lugares Turísticos',
-  description: 'Explora lugares turísticos y atractivos en Tepexi de Rodríguez, Puebla: fósiles, manantiales, miradores, historia local y recomendaciones para tu visita.',
-  path: '/lugares',
-})
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticPageMetadata(STATIC_PAGE_SEO.lugares, await getSettings())
+}
 
 /**
  * Orden fijo de visualización de las categorías.

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildSlugMetadata } from '@/lib/metadata'
+import {
+  buildSlugMetadata,
+  buildStaticPageMetadata,
+  SOCIAL_DESCRIPTION_MAX,
+  SOCIAL_TITLE_MAX,
+} from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import { buildBreadcrumbJsonLd, buildEventJsonLd, buildTouristAttractionJsonLd } from '@/lib/structured-data'
 
 describe('metadata helpers', () => {
@@ -183,6 +189,92 @@ describe('metadata helpers', () => {
     expect(metadata.description).toContain('Tepexi de Rodríguez, Puebla')
     expect((metadata.twitter as { card?: string } | undefined)?.card).toBe('summary')
     expect(metadata.alternates?.canonical).toBe('/lugares/huellas-de-dinosaurio')
+  })
+})
+
+const PRODUCTION_SITE = {
+  siteName: 'Tepexi de Rodríguez Digital',
+  seoDefaults: {
+    ogImageUrl: 'https://cdn.example.com/default-og.jpg',
+    ogImageAlt: 'Default og alt',
+  },
+}
+
+describe('static page metadata', () => {
+  it('gives each fixed page its own Open Graph and Twitter card with the site image', () => {
+    const metadata = buildStaticPageMetadata(STATIC_PAGE_SEO.lugares, PRODUCTION_SITE)
+
+    expect(metadata.title).toBe('Lugares Turísticos')
+    expect(metadata.alternates?.canonical).toBe('/lugares')
+    expect(metadata.openGraph).toEqual({
+      title: 'Lugares Turísticos | Tepexi de Rodríguez Digital',
+      description: STATIC_PAGE_SEO.lugares.description,
+      url: 'https://tepexidigital.com.mx/lugares',
+      siteName: 'Tepexi de Rodríguez Digital',
+      locale: 'es_MX',
+      type: 'website',
+      images: [{ url: 'https://cdn.example.com/default-og.jpg', width: 1200, height: 630, alt: 'Default og alt' }],
+    })
+    expect(metadata.twitter).toEqual({
+      card: 'summary_large_image',
+      title: 'Lugares Turísticos | Tepexi de Rodríguez Digital',
+      description: STATIC_PAGE_SEO.lugares.description,
+      images: [{ url: 'https://cdn.example.com/default-og.jpg', alt: 'Default og alt' }],
+    })
+  })
+
+  it('uses an absolute title on the home page so the site name is not appended twice', () => {
+    const metadata = buildStaticPageMetadata(STATIC_PAGE_SEO.home, PRODUCTION_SITE)
+
+    expect(metadata.title).toEqual({ absolute: 'Tepexi de Rodríguez — Turismo, Cultura y Gastronomía' })
+    expect(metadata.openGraph?.title).toBe('Tepexi de Rodríguez — Turismo, Cultura y Gastronomía')
+    expect(metadata.alternates?.canonical).toBe('/')
+  })
+
+  it('falls back to a summary card without images when the site has no default image', () => {
+    const metadata = buildStaticPageMetadata(STATIC_PAGE_SEO.mapa, { siteName: 'Tepexi Digital', seoDefaults: null })
+
+    expect(metadata.openGraph?.images).toBeUndefined()
+    expect((metadata.twitter as { card?: string } | undefined)?.card).toBe('summary')
+  })
+
+  it.each(Object.entries(STATIC_PAGE_SEO))(
+    'keeps the %s title and description within the social preview limits',
+    (_page, seo) => {
+      const metadata = buildStaticPageMetadata(seo, PRODUCTION_SITE)
+      const ogTitle = String(metadata.openGraph?.title)
+
+      expect(ogTitle.length).toBeLessThanOrEqual(SOCIAL_TITLE_MAX)
+      expect(seo.description.length).toBeLessThanOrEqual(SOCIAL_DESCRIPTION_MAX)
+      expect(metadata.openGraph?.description).toBe(seo.description)
+    },
+  )
+})
+
+describe('slug metadata titles', () => {
+  it('uses the Sanity metaTitle as an absolute title so the template suffix is not added', () => {
+    const metadata = buildSlugMetadata(
+      'cantera-tlayua',
+      'lugares',
+      { title: 'Cantera Tlayua', seo: { metaTitle: 'Cantera Tlayua: fósiles en Tepexi', metaDescription: null } },
+      'Lugar turístico',
+    )
+
+    expect(metadata.title).toEqual({ absolute: 'Cantera Tlayua: fósiles en Tepexi' })
+    expect(metadata.openGraph?.title).toBe('Cantera Tlayua: fósiles en Tepexi')
+    expect((metadata.twitter as { title?: string } | undefined)?.title).toBe('Cantera Tlayua: fósiles en Tepexi')
+  })
+
+  it('keeps the templated title when the entity has no metaTitle', () => {
+    const metadata = buildSlugMetadata(
+      'cantera-tlayua',
+      'lugares',
+      { title: 'Cantera Tlayua', seo: null },
+      'Lugar turístico',
+    )
+
+    expect(metadata.title).toBe('Cantera Tlayua')
+    expect(metadata.openGraph?.title).toBe('Cantera Tlayua')
   })
 })
 

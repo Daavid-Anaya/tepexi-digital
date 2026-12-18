@@ -15,10 +15,25 @@ interface SlugEntityForMeta {
   } | null
 }
 
-interface StaticMetadataOptions {
+/** Longest title social previews and Google show without truncating it. */
+export const SOCIAL_TITLE_MAX = 60
+/** Longest description social previews show whole, especially on mobile. */
+export const SOCIAL_DESCRIPTION_MAX = 125
+
+export interface StaticMetadataOptions {
   description: string
   path: string
   title: string
+  /** Render the title as is, without the root layout's `| siteName` template. */
+  absoluteTitle?: boolean
+}
+
+export interface SiteMetadataDefaults {
+  siteName: string
+  seoDefaults?: {
+    ogImageUrl?: string | null
+    ogImageAlt?: string | null
+  } | null
 }
 
 interface SlugMetadataOptions {
@@ -62,11 +77,40 @@ function resolveImage(
   }
 }
 
-export function buildStaticPageMetadata({ title, description, path }: StaticMetadataOptions): Metadata {
+/**
+ * Builds the metadata of a fixed page with its own Open Graph and Twitter card.
+ * Next.js replaces the root layout's `openGraph` and `twitter` objects whole,
+ * so the site name, locale and default image are repeated here.
+ */
+export function buildStaticPageMetadata(
+  { title, description, path, absoluteTitle = false }: StaticMetadataOptions,
+  site: SiteMetadataDefaults,
+): Metadata {
+  const socialTitle = absoluteTitle ? title : `${title} | ${site.siteName}`
+  const imageUrl = site.seoDefaults?.ogImageUrl ?? null
+  const imageAlt = site.seoDefaults?.ogImageAlt ?? site.siteName
+
   return {
-    title,
+    title: absoluteTitle ? { absolute: title } : title,
     description,
     alternates: { canonical: path },
+    openGraph: {
+      title: socialTitle,
+      description,
+      url: `${SITE_URL}${path}`,
+      siteName: site.siteName,
+      locale: 'es_MX',
+      type: 'website',
+      ...(imageUrl && {
+        images: [{ url: imageUrl, width: OG_IMAGE_WIDTH, height: OG_IMAGE_HEIGHT, alt: imageAlt }],
+      }),
+    },
+    twitter: {
+      card: imageUrl ? 'summary_large_image' : 'summary',
+      title: socialTitle,
+      description,
+      ...(imageUrl && { images: [{ url: imageUrl, alt: imageAlt }] }),
+    },
   }
 }
 
@@ -82,14 +126,16 @@ export function buildSlugMetadata(
 ): Metadata {
   if (!entity) return { title: `${fallbackTitle} no encontrado` }
 
-  const title = entity.seo?.metaTitle ?? entity.title ?? fallbackTitle
+  const metaTitle = entity.seo?.metaTitle ?? null
+  const title = metaTitle ?? entity.title ?? fallbackTitle
   const description = entity.seo?.metaDescription ?? resolveFallbackDescription(pathPrefix, entity.title ?? fallbackTitle)
   const canonicalPath = `/${pathPrefix}/${slug}`
   const absoluteUrl = `${SITE_URL}${canonicalPath}`
   const image = resolveImage(entity, options)
 
   return {
-    title,
+    // A Sanity metaTitle is already written for search results: skip the `| siteName` template.
+    title: metaTitle ? { absolute: metaTitle } : title,
     description,
     alternates: { canonical: canonicalPath },
     openGraph: {
