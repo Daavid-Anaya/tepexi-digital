@@ -34,6 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     primaryImageUrl: lugar.images?.[0]?.url ?? null,
     primaryImageAlt: lugar.images?.[0]?.alt ?? lugar.title,
   } : null, 'Lugar turístico', {
+    siteName: settings.siteName,
     globalOgImage: settings.seoDefaults
       ? {
           url: settings.seoDefaults.ogImageUrl,

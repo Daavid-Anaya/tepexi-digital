@@ -46,6 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     primaryImageUrl: item.images?.[0]?.url ?? null,
     primaryImageAlt: item.images?.[0]?.alt ?? item.title,
   } : null, 'Gastronomía', {
+    siteName: settings.siteName,
     globalOgImage: settings.seoDefaults
       ? {
           url: settings.seoDefaults.ogImageUrl,

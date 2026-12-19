@@ -41,20 +41,54 @@ interface SlugMetadataOptions {
     alt?: string | null
     url?: string | null
   } | null
+  /** Nombre del sitio para `og:site_name`; se omite si no se pasa. */
+  siteName?: string | null
 }
 
+const FALLBACK_PLACE = 'en Tepexi de Rodríguez, Puebla.'
+
+function charLength(text: string): number {
+  return [...text].length
+}
+
+/** Recorta el texto en el último espacio que entra en `max` caracteres, sin cortar palabras. */
+function truncateAtWord(text: string, max: number): string {
+  const chars = [...text]
+  if (chars.length <= max) return text
+  const cut = chars.slice(0, max + 1).join('')
+  const lastSpace = cut.lastIndexOf(' ')
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : chars.slice(0, max).join('')).replace(/[\s,.;:—-]+$/, '')
+}
+
+/**
+ * Descripción de respaldo para un detalle sin `metaDescription`: la frase completa si entra en
+ * SOCIAL_DESCRIPTION_MAX; si no, «{título} en Tepexi de Rodríguez, Puebla.», recortando el título si hace falta.
+ */
 function resolveFallbackDescription(pathPrefix: string, title: string): string {
+  const contextual = contextualDescription(pathPrefix, title)
+  if (charLength(contextual) <= SOCIAL_DESCRIPTION_MAX) return contextual
+
+  // Si el título ya nombra el municipio, no se repite: «Mercado Municipal de Tepexi de Rodríguez, Puebla.»
+  const short = title.includes('Tepexi de Rodríguez') ? `${title}, Puebla.` : `${title} ${FALLBACK_PLACE}`
+  if (charLength(short) <= SOCIAL_DESCRIPTION_MAX) return short
+
+  // Lugar para el título: el máximo menos «… » y la frase del lugar.
+  const room = SOCIAL_DESCRIPTION_MAX - charLength(FALLBACK_PLACE) - 2
+  return `${truncateAtWord(title, room)}… ${FALLBACK_PLACE}`
+}
+
+function contextualDescription(pathPrefix: string, title: string): string {
   switch (pathPrefix) {
     case 'agenda':
-      return `${title} en la agenda turística de Tepexi de Rodríguez, Puebla. Consulta fechas, ubicación y detalles para planear tu visita.`
+      return `${title} en la agenda de Tepexi de Rodríguez, Puebla: fecha, lugar y detalles para planear tu visita.`
     case 'lugares':
-      return `${title} es un atractivo turístico de Tepexi de Rodríguez, Puebla. Encuentra recomendaciones, ubicación y cómo visitarlo.`
+      return `${title}, atractivo turístico de Tepexi de Rodríguez, Puebla: ubicación, recomendaciones y cómo visitarlo.`
     case 'gastronomia':
-      return `${title} forma parte de la gastronomía típica de Tepexi de Rodríguez, Puebla. Descubre sabores locales, origen y recomendaciones.`
+      return `${title}, gastronomía típica de Tepexi de Rodríguez, Puebla: origen, sabores y recomendaciones.`
     case 'servicios':
-      return `${title} ofrece apoyo útil para tu visita a Tepexi de Rodríguez, Puebla. Revisa ubicación, horarios y datos prácticos.`
+      return `${title}, servicio para tu visita a Tepexi de Rodríguez, Puebla: ubicación, horarios y datos prácticos.`
     default:
-      return `${title} en Tepexi de Rodríguez, Puebla.`
+      return `${title} ${FALLBACK_PLACE}`
   }
 }
 
@@ -142,6 +176,9 @@ export function buildSlugMetadata(
       title,
       description,
       url: absoluteUrl,
+      ...(options?.siteName && { siteName: options.siteName }),
+      locale: 'es_MX',
+      type: 'website',
       ...(image && {
         images: [{ url: image.url, width: OG_IMAGE_WIDTH, height: OG_IMAGE_HEIGHT, alt: image.alt }],
       }),

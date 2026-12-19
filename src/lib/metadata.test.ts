@@ -278,6 +278,74 @@ describe('slug metadata titles', () => {
   })
 })
 
+describe('slug metadata social card', () => {
+  it('adds the site name, locale and type to the detail Open Graph card', () => {
+    const metadata = buildSlugMetadata(
+      'cantera-tlayua',
+      'lugares',
+      { title: 'Cantera Tlayúa', seo: null },
+      'Lugar turístico',
+      { siteName: 'Tepexi de Rodríguez Digital' },
+    )
+
+    expect(metadata.openGraph).toMatchObject({
+      siteName: 'Tepexi de Rodríguez Digital',
+      locale: 'es_MX',
+      type: 'website',
+      url: 'https://tepexidigital.com.mx/lugares/cantera-tlayua',
+    })
+  })
+
+  it('omits the site name when the caller does not pass one', () => {
+    const metadata = buildSlugMetadata('cantera-tlayua', 'lugares', { title: 'Cantera Tlayúa', seo: null }, 'Lugar turístico')
+
+    expect(metadata.openGraph).not.toHaveProperty('siteName')
+    expect(metadata.openGraph).toMatchObject({ locale: 'es_MX', type: 'website' })
+  })
+})
+
+describe('slug metadata fallback descriptions', () => {
+  const LONG_TITLE = 'Ex Convento Dominico del Siglo XVI y Parroquia de Santo Domingo de Guzmán en el Centro Histórico'
+
+  it.each(['agenda', 'lugares', 'gastronomia', 'servicios', 'otro'])(
+    'keeps the %s fallback description within the social preview limit for a long title',
+    (pathPrefix) => {
+      const metadata = buildSlugMetadata('detalle', pathPrefix, { title: LONG_TITLE, seo: null }, 'Detalle')
+      const description = String(metadata.description)
+
+      expect([...description].length).toBeLessThanOrEqual(SOCIAL_DESCRIPTION_MAX)
+      expect(description).toContain('Tepexi')
+      expect(metadata.openGraph?.description).toBe(description)
+    },
+  )
+
+  it('keeps the full contextual sentence when the title is short', () => {
+    const metadata = buildSlugMetadata('cantera-tlayua', 'lugares', { title: 'Cantera Tlayúa', seo: null }, 'Lugar turístico')
+
+    expect(metadata.description).toBe(
+      'Cantera Tlayúa, atractivo turístico de Tepexi de Rodríguez, Puebla: ubicación, recomendaciones y cómo visitarlo.',
+    )
+  })
+
+  it('does not repeat the town when the long title already names it', () => {
+    const metadata = buildSlugMetadata(
+      'mercado',
+      'lugares',
+      { title: 'Mercado Municipal de Tepexi de Rodríguez', seo: null },
+      'Lugar turístico',
+    )
+
+    expect(metadata.description).toBe('Mercado Municipal de Tepexi de Rodríguez, Puebla.')
+  })
+
+  it('keeps the Sanity metaDescription untouched', () => {
+    const metaDescription = 'y'.repeat(140)
+    const metadata = buildSlugMetadata('detalle', 'lugares', { title: LONG_TITLE, seo: { metaDescription } }, 'Detalle')
+
+    expect(metadata.description).toBe(metaDescription)
+  })
+})
+
 describe('structured data helpers', () => {
   it('creates breadcrumb item urls using the current path for the last crumb', () => {
     const jsonLd = buildBreadcrumbJsonLd(
