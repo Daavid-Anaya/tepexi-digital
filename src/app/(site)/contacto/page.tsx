@@ -5,14 +5,13 @@ import { Container } from '@/components/ui/Container'
 import ContactForm from '@/components/contact/ContactForm'
 import { getSettings } from '@/lib/data'
 import { buildStaticPageMetadata } from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import { PageHero, PageHeroBreadcrumb, PageHeroHeader } from '@/components/ui/PageHero'
 import { HERO_FALLBACKS } from '@/lib/constants'
 
-export const metadata: Metadata = buildStaticPageMetadata({
-  title: 'Contacto',
-  description: 'Contacta al equipo de turismo de Tepexi Digital para dudas sobre atractivos, gastronomía, eventos y orientación para visitar Tepexi de Rodríguez, Puebla.',
-  path: '/contacto',
-})
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticPageMetadata(STATIC_PAGE_SEO.contacto, await getSettings())
+}
 
 export default async function ContactoPage() {
   const settings = await getSettings()

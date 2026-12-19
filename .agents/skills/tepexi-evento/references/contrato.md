@@ -54,7 +54,7 @@ Actividad semanal:
 - **"Todos los sábados", "cada martes y jueves"**: es una actividad semanal (`"scheduleType": "weekly"`). Los días van de 0 (domingo) a 6 (sábado). Si no hay fecha de inicio, preguntala. Las excepciones (cancelar o mover una sesión) se cargan después en el Studio.
 - **Descripción**: ver "La descripción". Redactala en español con lo que dice el material; el costo, la gratuidad, la inscripción y los enlaces solo si aparecen, y si faltan, preguntá. No inventes precios, horas de fin ni lugares.
 - **Destacado** (`isFeatured`): `true` solo si el usuario lo pide.
-- **SEO** (opcional): `metaTitle` de hasta 60 caracteres y `metaDescription` de hasta 160. Con `image`, el script ya usa esa misma imagen como imagen para redes (Open Graph) sin subirla otra vez; su alt es el de la imagen, o `seo.ogImageAlt` si querés uno distinto (por ejemplo, una descripción de la escena en vez del texto del flyer).
+- **SEO** (opcional): `metaTitle` de hasta 60 caracteres y `metaDescription` de hasta 125 (el largo que muestran completo las vistas previas al compartir). Con `image`, el script ya usa esa misma imagen como imagen para redes (Open Graph) sin subirla otra vez; su alt es el de la imagen, o `seo.ogImageAlt` si querés uno distinto (por ejemplo, una descripción de la escena en vez del texto del flyer).
 
 ## La descripción
 

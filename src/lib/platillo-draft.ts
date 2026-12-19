@@ -106,7 +106,8 @@ const SEASON_KEYS = ['allYear', 'startMonth', 'endMonth']
 const QUOTE_KEYS = ['text', 'author']
 const SEO_KEYS = ['metaTitle', 'metaDescription', 'ogImageAlt']
 /** Largo máximo de título y descripción SEO: espeja los avisos (`warning`) del Studio en `src/sanity/schemas/gastronomia.ts`. */
-const SEO_LIMITS = { metaTitle: 60, metaDescription: 160 } as const
+// 125: el largo que muestran completo las vistas previas al compartir (igual que el aviso del Studio).
+const SEO_LIMITS = { metaTitle: 60, metaDescription: 125 } as const
 /** Tarjetas de la cuadrícula de ingredientes: espeja el diseño de `src/components/gastronomia/KeyIngredientsBento.tsx`. */
 const GRID_CARDS = 5
 /** Posición (desde 1) de la tarjeta de tipo imagen en esa cuadrícula: la 4.ª usa la imagen del ingrediente. */

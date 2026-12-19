@@ -129,15 +129,24 @@ describe('parseEventoInput', () => {
     const { warnings } = parseOk({
       title: 'Evento mínimo',
       date: '2026-12-20T18:00',
-      seo: { metaTitle: 'x'.repeat(61), metaDescription: 'y'.repeat(161) },
+      seo: { metaTitle: 'x'.repeat(61), metaDescription: 'y'.repeat(126) },
     })
     expect(warnings).toEqual([
       'Sin descripción: la página del evento quedará vacía.',
       'Sin imagen: se usará la imagen genérica de la agenda.',
       'Sin ubicación: el evento no mostrará dónde se realiza.',
       'seo.metaTitle tiene 61 caracteres; se recomiendan 60 como máximo.',
-      'seo.metaDescription tiene 161 caracteres; se recomiendan 160 como máximo.',
+      'seo.metaDescription tiene 126 caracteres; se recomiendan 125 como máximo.',
     ])
+  })
+
+  it('no avisa por una metaDescription de 125 caracteres, el largo que muestran las vistas previas', () => {
+    const { warnings } = parseOk({
+      title: 'Evento mínimo',
+      date: '2026-12-20T18:00',
+      seo: { metaTitle: 'x'.repeat(60), metaDescription: 'y'.repeat(125) },
+    })
+    expect(warnings.filter((warning) => warning.startsWith('seo.'))).toEqual([])
   })
 
   it('rechaza entradas que no son un objeto', () => {

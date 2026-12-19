@@ -45,7 +45,8 @@ const SLOT_KEYS = ['weekday', 'startTime', 'endTime', 'endsNextDay']
 const SEO_KEYS = ['metaTitle', 'metaDescription', 'ogImageAlt']
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-const SEO_LIMITS = { metaTitle: 60, metaDescription: 160 } as const
+// 125: el largo que muestran completo las vistas previas al compartir (igual que el aviso del Studio).
+const SEO_LIMITS = { metaTitle: 60, metaDescription: 125 } as const
 
 function offsetMs(epoch: number, timezone: string): number {
   const name = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'longOffset' })

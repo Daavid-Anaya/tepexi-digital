@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import { Utensils, Leaf, Flame, Hammer, Sun, Wheat } from 'lucide-react'
-import { getAllGastronomia } from '@/lib/data'
+import { getAllGastronomia, getSettings } from '@/lib/data'
 
 // F-21: ISR — las páginas de listado se revalidan cada hora.
 export const revalidate = 3600
@@ -10,14 +10,13 @@ import { Card } from '@/components/ui/Card'
 import { PlaceGrid } from '@/components/places/PlaceGrid'
 import type { PlaceCardProps } from '@/types'
 import { buildStaticPageMetadata } from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import { PageHero, PageHeroBreadcrumb, PageHeroHeader, PageHeroStats } from '@/components/ui/PageHero'
 import { SANITY_CDN_BASE, HERO_FALLBACKS } from '@/lib/constants'
 
-export const metadata: Metadata = buildStaticPageMetadata({
-  title: 'Gastronomía',
-  description: 'Descubre la gastronomía típica de Tepexi de Rodríguez, Puebla: mole de caderas, mezcal, cocina regional y sabores de la Mixteca Poblana.',
-  path: '/gastronomia',
-})
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticPageMetadata(STATIC_PAGE_SEO.gastronomia, await getSettings())
+}
 
 // ─── Datos ───
 

@@ -3,15 +3,15 @@ import { Navigation, Car, Bus, Clock, Milestone, Lightbulb, ArrowRight } from 'l
 import { Container } from '@/components/ui/Container'
 import DynamicLeafletMap from '@/components/map/DynamicLeafletMap'
 import type { MapMarker } from '@/types'
+import { getSettings } from '@/lib/data'
 import { buildStaticPageMetadata } from '@/lib/metadata'
+import { STATIC_PAGE_SEO } from '@/lib/static-page-seo'
 import { PageHero, PageHeroBreadcrumb, PageHeroHeader } from '@/components/ui/PageHero'
 import { TEPEXI_CENTER, HERO_FALLBACKS } from '@/lib/constants'
 
-export const metadata: Metadata = buildStaticPageMetadata({
-  title: 'Cómo Llegar',
-  description: 'Consulta rutas, distancias y direcciones para llegar a Tepexi de Rodríguez, Puebla, desde Puebla, CDMX y Oaxaca.',
-  path: '/como-llegar',
-})
+export async function generateMetadata(): Promise<Metadata> {
+  return buildStaticPageMetadata(STATIC_PAGE_SEO.comoLlegar, await getSettings())
+}
 
 const centerMarker: MapMarker = {
   id: 'tepexi-centro',

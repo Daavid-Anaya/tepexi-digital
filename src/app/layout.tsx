@@ -28,8 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(SITE_URL),
     title: {
       template: `%s | ${settings.siteName}`,
-      default:
-        seo?.metaTitle ?? `${settings.siteName} — Turismo, atractivos, gastronomía y mapa de Tepexi de Rodríguez, Puebla`,
+      default: seo?.metaTitle ?? settings.siteName,
     },
     description:
       seo?.metaDescription ?? settings.siteDescription,

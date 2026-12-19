@@ -468,12 +468,22 @@ describe('parsePlatilloInput: advertencias', () => {
       ...minimal,
       images: gallery,
       keyIngredients: fiveIngredients,
-      seo: { metaTitle: 'x'.repeat(61), metaDescription: 'y'.repeat(161), ogImageAlt: 'z'.repeat(300) },
+      seo: { metaTitle: 'x'.repeat(61), metaDescription: 'y'.repeat(126), ogImageAlt: 'z'.repeat(300) },
     })
     expect(warnings).toEqual([
       'seo.metaTitle tiene 61 caracteres; se recomiendan 60 como máximo.',
-      'seo.metaDescription tiene 161 caracteres; se recomiendan 160 como máximo.',
+      'seo.metaDescription tiene 126 caracteres; se recomiendan 125 como máximo.',
     ])
+  })
+
+  it('no avisa por una metaDescription de 125 caracteres, el largo que muestran las vistas previas', () => {
+    const { warnings } = parseOk({
+      ...minimal,
+      images: gallery,
+      keyIngredients: fiveIngredients,
+      seo: { metaTitle: 'x'.repeat(60), metaDescription: 'y'.repeat(125) },
+    })
+    expect(warnings).toEqual([])
   })
 
   it('avisa cuando la primera imagen es decorativa y no hay alt para redes', () => {

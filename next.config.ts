@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: projectRoot,
   },
+  // /servicios todavía no tiene listado (sus detalles en /servicios/[slug] se mantienen):
+  // se redirige a nivel HTTP, porque un redirect() dentro de una página que se envía por
+  // streaming después de (site)/loading.tsx responde 200 con los metadatos por defecto.
+  redirects: async () => [{ source: '/servicios', destination: '/mapa', permanent: false }],
   headers: async () => [
     // F-37: caché inmutable de larga duración para los recursos estáticos de /public/images/
     {
