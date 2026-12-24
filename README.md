@@ -14,7 +14,7 @@ Portal de turismo y promoción cultural de **Tepexi de Rodríguez**, Puebla. Re�
 ## Cómo funciona
 
 ```mermaid
-flowchart LR
+flowchart TB
   equipo([Equipo local]) -->|edita y publica| studio["Sanity Studio<br/>/studio"]
   studio --> sanity[(Sanity)]
   sanity -->|contenido| sitio["Sitio Next.js<br/>en Vercel"]
