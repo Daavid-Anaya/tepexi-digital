@@ -143,4 +143,4 @@ Si dice `La creación devolvió un error, pero el borrador sí se creó.` (sale 
 |---|---|---|
 | 0 | Válido (en seco), borrador creado, o la creación dio error pero el borrador sí existe | Seguir al paso siguiente o pasar el enlace |
 | 1 | El evento no pasa la validación, está duplicado o el lugar es ambiguo | Leer el mensaje, corregir el JSON o preguntar al usuario |
-| 2 | Uso incorrecto, falta configuración o falló Sanity | Si el mensaje es `Faltan variables en .env.local: ...`, nombrale las variables que lista. Para leer (`--list-lugares`, `--dry-run`) hace falta `SANITY_API_READ_TOKEN`; `SANITY_API_WRITE_TOKEN` solo se exige al crear (ver README para crearlo). Si no, mostrar el error |
+| 2 | Uso incorrecto, falta configuración o falló Sanity | Si el mensaje es `Faltan variables en .env.local: ...`, nombrale las variables que lista. Para leer (`--list-lugares`, `--dry-run`) hace falta `SANITY_API_READ_TOKEN`; `SANITY_API_WRITE_TOKEN` solo se exige al crear (ver `docs/carga-asistida.md` para crearlo). Si no, mostrar el error |
