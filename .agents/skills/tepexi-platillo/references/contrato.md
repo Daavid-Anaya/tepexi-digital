@@ -182,4 +182,4 @@ Los avisos salen por stderr con el prefijo `Aviso: `.
 |---|---|---|
 | 0 | Válido (en seco), borrador creado, o la creación dio error pero el borrador sí existe | Seguir al paso siguiente o pasar el enlace |
 | 1 | El platillo no pasa la validación, está duplicado, la categoría no existe (el error lista las disponibles) o es ambigua, o falta un archivo de imagen o no se puede convertir | Leer el mensaje, corregir el JSON o preguntar al usuario |
-| 2 | Uso incorrecto, falta configuración o falló Sanity | Si el mensaje empieza con `Faltan variables`, nombrale las variables que lista. Para leer (`--list-categorias`, `--dry-run`) hace falta `SANITY_API_READ_TOKEN`; `SANITY_API_WRITE_TOKEN` solo se exige al crear (ver README para crearlo). Si no, mostrar el error |
+| 2 | Uso incorrecto, falta configuración o falló Sanity | Si el mensaje empieza con `Faltan variables`, nombrale las variables que lista. Para leer (`--list-categorias`, `--dry-run`) hace falta `SANITY_API_READ_TOKEN`; `SANITY_API_WRITE_TOKEN` solo se exige al crear (ver `docs/carga-asistida.md` para crearlo). Si no, mostrar el error |
